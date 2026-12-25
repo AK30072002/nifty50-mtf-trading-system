@@ -84,7 +84,12 @@ def _source(cfg: Settings) -> str:
     if cfg.source not in ("auto", "upstox", "groww"):
         raise ValueError(f'source must be "upstox", "groww" or "auto", not {cfg.source!r}')
     if cfg.source == "auto":
-        return "upstox" if os.environ.get("UPSTOX_ACCESS_TOKEN") else "groww"
+        if os.environ.get("UPSTOX_ACCESS_TOKEN"):
+            return "upstox"
+        if os.environ.get("GROWW_TOTP_TOKEN") or os.environ.get("GROWW_API_KEY"):
+            return "groww"
+        raise ValueError("no live data source is set up yet. Copy .env.example to .env and put your free Upstox Analytics Token after "
+                         "UPSTOX_ACCESS_TOKEN= (steps are in README.md)")
     return cfg.source
 
 

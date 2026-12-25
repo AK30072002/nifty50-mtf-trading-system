@@ -383,3 +383,14 @@ def test_paper_starts_and_runs_on_upstox_alone(tmp_path, monkeypatch, capsys):
     assert v["status"]["Upstox live feed"] == "connected" and v["quality"] == "broker ticks"
     saved = list((tmp_path / "ticks").glob("*.jsonl.gz"))
     assert saved and (tmp_path / "journal.db").exists()
+
+
+def test_first_run_messages_are_clear(monkeypatch):
+    from n50 import cli
+
+    for k in ("UPSTOX_ACCESS_TOKEN", "GROWW_TOTP_TOKEN", "GROWW_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    with pytest.raises(ValueError, match="Upstox Analytics Token"):
+        cli._source(Settings())
+    with pytest.raises(BrokerError, match="internet"):
+        Upstox("tok", session=type("Off", (), {"get": lambda *a, **k: (_ for _ in ()).throw(OSError())})()).rows  # noqa: B018

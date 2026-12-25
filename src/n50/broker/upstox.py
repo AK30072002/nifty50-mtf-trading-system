@@ -90,8 +90,11 @@ class Upstox:
             if f is not None and f.exists():
                 raw = f.read_bytes()
             else:
-                r = self.http.get(INSTRUMENTS, timeout=60)
-                r.raise_for_status()
+                try:
+                    r = self.http.get(INSTRUMENTS, timeout=60)
+                    r.raise_for_status()
+                except Exception as e:
+                    raise BrokerError(f"could not download Upstox's instrument list ({type(e).__name__}). Check your internet connection") from e
                 raw = r.content
                 if f is not None:
                     f.parent.mkdir(parents=True, exist_ok=True)

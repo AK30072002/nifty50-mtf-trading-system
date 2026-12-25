@@ -341,7 +341,7 @@ Smaller targets win more often, up to the point where charges eat the win itself
 
 | Test | Result |
 | --- | --- |
-| 88 automatic tests | All pass |
+| 89 automatic tests | All pass |
 | Random prices, 4,800 made-up days per strategy | Every strategy averages zero before costs, within error. The code does not see the future |
 | Full day from history to orders with a pretend broker | Every unit bought was sold, and a stop was placed each time |
 | Recorded day replayed | Same trades as the first run |
