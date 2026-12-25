@@ -2,7 +2,9 @@
 
 25 December 2026
 
-**The system as built would have lost money.** Over 12 years and 3,821 trades it won 37% of the time and lost ₹108 a trade after charges. Do not trade it with real money.
+This page is about the older chart setups. The day-trend setup has [its own page](reel.md).
+
+**The chart setups as built would have lost money.** Over 12 years and 3,821 trades it won 37% of the time and lost ₹108 a trade after charges. Do not trade it with real money.
 
 ## Data
 

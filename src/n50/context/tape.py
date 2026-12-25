@@ -11,7 +11,7 @@ A push of +0.5 means net buying worth half of a normal period's whole trade.
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from math import tanh
 
 from ..market.model import ClosedCandle, Side, Tick

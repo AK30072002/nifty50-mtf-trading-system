@@ -11,7 +11,7 @@ from n50.broker.ratelimit import RateLimiter
 from n50.broker.sim import SimMarket
 from n50.broker.upstox import NIFTY_KEY, Upstox, read_message
 from n50.config import Settings
-from n50.context.odds import KEYS, LiveOdds, gather, reach_target
+from n50.context.odds import KEYS, LiveOdds, gather
 from n50.context.tape import FlowBoard, Tape
 from n50.market.clock import IST, epoch
 from n50.market.model import ClosedCandle, Side, Tick
@@ -103,25 +103,13 @@ def test_points_added_to_nifty_follow_the_index_formula():
 
 
 # -- the odds -----------------------------------------------------------------------------------
-def test_the_video_formula():
+def test_the_odds_formula_with_measured_starting_values():
     o = LiveOdds()
     assert o.read({}) == 0.5
-    assert o.read(dict(momentum=1)) == pytest.approx(.54, abs=.005)
-    assert o.read(dict(momentum=1, vwap=1, volume=1)) == pytest.approx(.63, abs=.005)
-    assert o.read(dict(momentum=-1, vwap=-1, volume=-1)) == pytest.approx(.37, abs=.005)
-    assert o.read(dict(stocks=1, futures=1)) == 0.5  # not proven yet
-
-
-def test_chance_of_target_before_stop():
-    assert reach_target(.5, 1, 30, 60, 30) == pytest.approx(1 / 3)
-    assert reach_target(.63, 1, 30, 30, 30) == pytest.approx(.63)
-    assert reach_target(.63, -1, 30, 30, 30) == pytest.approx(.37)
-    rng = np.random.default_rng(1)  # against a simulated walk with the same push
-    p = 1 / (1 + (.37 / .63) ** (1 / 30))
-    steps = np.where(rng.random((4000, 6000)) < p, 1, -1).cumsum(1)
-    up, down = (steps >= 60).argmax(1), (steps <= -30).argmax(1)
-    up, down = np.where((steps >= 60).any(1), up, 9999), np.where((steps <= -30).any(1), down, 9999)
-    assert (up < down).mean() == pytest.approx(reach_target(.63, 1, 30, 60, 30), abs=.025)
+    assert o.read(dict(vwap=1, breadth=1, futures=1)) == pytest.approx(1.04 * 1.06 * 1.04 / (1 + 1.04 * 1.06 * 1.04))
+    assert o.read(dict(vwap=-1)) == pytest.approx(1 / 2.04)
+    assert o.read(dict(stocks=1, waiting=1)) == 0.5  # not proven yet
+    assert max(o.read(dict.fromkeys(KEYS, k)) for k in (1, -1)) < .55  # nothing claims more than history showed
 
 
 def play(o, rng, true, n):
@@ -141,10 +129,15 @@ def test_odds_learn_what_works_and_unlearn_what_does_not():
 
 
 def test_learning_survives_a_restart(tmp_path):
-    a = LiveOdds(tmp_path / "m.json")
+    f = tmp_path / "m.json"
+    a = LiveOdds(f)
     play(a, np.random.default_rng(3), {}, 50)
-    b = LiveOdds(tmp_path / "m.json")
+    b = LiveOdds(f)
     assert b.w == pytest.approx(a.w) and b.score() == a.score() and b.seen == a.seen
+    d = json.loads(f.read_text())
+    d["start"][0] = 1.17  # learned from other starting values, so it no longer applies
+    f.write_text(json.dumps(d))
+    assert LiveOdds(f).score()["tests"] == 0
 
 
 def test_an_outcome_is_never_known_early():
@@ -210,15 +203,19 @@ def real():
 
 
 def test_live_system_finds_a_real_effect(real):
-    s = real.odds.score()
+    s, t = real.odds.score(), real.order_test.view()
+    assert t["windows"] > 50 and t["real"] > .95 and real.order_test.push(5.0) > 0
     assert not [x for x in real.events if x["kind"] == "error"]
     assert s["tests"] > 40 and s["right"] / s["tests"] > .6 and s["error"] < .24
     assert any(t.strategy in ("order_flow", "stock_block") for t in real.desk.trades)
 
 
 def test_live_system_does_not_invent_an_effect():
-    s = run_days(0.0, 3, seed=2).odds.score()
-    assert s["error"] > .235 and s["right"] / s["tests"] < .62
+    e = run_days(0.0, 3, seed=2)
+    s = e.odds.score()
+    assert s["error"] > .235 and s["right"] / s["tests"] < .62 and s["strong"] < .1 * s["tests"]
+    assert abs(e.order_test.view()["average"]) < .12
+    assert all(t.lots == 1 for t in e.desk.trades if t.trial)
 
 
 def test_dashboard_data_is_plain_json(real):

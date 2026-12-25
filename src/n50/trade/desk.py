@@ -16,8 +16,9 @@ from ..market.clock import hours_for, ist_date, to_ist
 from ..market.model import Side
 from ..risk.costs import OPTIONS, round_trip
 from ..signals.idea import Idea
-from ..signals.live import LIVE
-from .pricing import OptionSource
+from ..signals.live import OWN_RULES
+from .pricing import OptionSource, nearest
+from .value import Value, best_contract, endings
 
 
 @dataclass(slots=True)
@@ -36,6 +37,7 @@ class Position:
     worst: float = 0.0
     exit_reason: str | None = None
     order: dict = field(default_factory=dict)
+    plan: dict = field(default_factory=dict)   # what the trade was worth when it was opened
 
 
 @dataclass(slots=True)
@@ -64,6 +66,7 @@ class Trade:
     day: str
     paper_only: bool
     why: str
+    trial: bool = False
 
     @property
     def win(self) -> bool:
@@ -78,12 +81,17 @@ class Desk:
     def __init__(self, cfg: Settings, options: OptionSource, *,
                  breadth=None, news=None, final_check: Callable[[str, Side], bool] | None = None,
                  on_event: Callable[[str, dict], None] | None = None, broker=None, record=None,
-                 live_check: Callable[[Idea], tuple[bool, str]] | None = None):
+                 live_check: Callable[[Idea], tuple[bool, str]] | None = None,
+                 forecast: Callable[[str, float, float], float | None] | None = None,
+                 on_trial: Callable[[str], bool] = lambda strategy: False):
+        """forecast(symbol, now, until) is one standard deviation of the coming move, as a share of the price.
+        on_trial(strategy) says whether a setup is still being tried out and may trade one lot without a proven edge."""
         self.cfg, self.options = cfg, options
         self.breadth, self.news, self.final_check = breadth, news, final_check
         self.emit = on_event or (lambda kind, data: None)
         self.broker = broker          # None means paper
         self.live_check = live_check  # live volume and odds; absent in backtests
+        self.forecast, self.on_trial = forecast, on_trial
         self.record = record          # paper results per strategy; real money needs them to be positive
         self.cash = cfg.risk.capital
         self.waiting: list[Idea] = []
@@ -94,6 +102,7 @@ class Desk:
         self._day: date | None = None
         self._day_net = 0.0
         self._day_losses = 0
+        self._day_trial = 0.0         # result today of setups on trial
         self.skipped: dict[str, int] = {}
         self.last: dict[str, float] = {}
 
@@ -115,7 +124,7 @@ class Desk:
 
     def rank(self, i: Idea) -> float:
         """Which setup to take when several appear together."""
-        score = {"order_flow": 40.0, "mtf": 30.0, "stock_block": 25.0}.get(i.strategy, 0.0) + 20.0 * (i.symbol == "NIFTY") + i.ratio
+        score = {"day_trend": 80.0, "order_flow": 40.0, "mtf": 30.0, "stock_block": 25.0}.get(i.strategy, 0.0) + 20.0 * (i.symbol == "NIFTY") + i.ratio
         if self.breadth is not None and i.symbol != "NIFTY":
             score += i.side * (self.breadth.conviction(i.symbol) - 50)
         return score
@@ -213,7 +222,7 @@ class Desk:
         if not w.paper_only:
             if _clock(now) >= r.last_entry:
                 return "too late in the day"
-            if w.strategy not in ("mtf", *LIVE) and r.quiet_from <= _clock(now) < r.quiet_to:
+            if w.strategy not in ("mtf", *OWN_RULES) and r.quiet_from <= _clock(now) < r.quiet_to:
                 return "low-volume hour"
             if self.broker is not None and self.record is not None:
                 v = self.record.value(w.strategy)
@@ -229,7 +238,7 @@ class Desk:
             ok, why = self.live_check(w)
             if not ok:
                 return why
-        if self.breadth is not None and w.strategy not in LIVE:
+        if self.breadth is not None and w.strategy not in OWN_RULES:
             ok, why = self.breadth.allows(w.side) if w.symbol == "NIFTY" else self.breadth.allows_stock(w.symbol, w.side)
             if not ok:
                 return f"{'50 stocks disagree' if w.symbol == 'NIFTY' else 'stock and market disagree'}: {why}"
@@ -244,15 +253,6 @@ class Desk:
         out = max(0.05, premium - max(0.0, a - b) - 2 * self.cfg.risk.slippage_points)
         return (premium - out) * c.lot + round_trip(premium, out, c.lot, OPTIONS)
 
-    def gain_at_target(self, c: Contract, spot: float, target: float, premium: float, now: float) -> float:
-        """Rupees made on one lot, after charges, if the underlying reaches the target half an hour from now."""
-        t = max((c.expiry - now) / YEAR, 1e-6)
-        iv = c.iv or 0.15
-        a = black_scholes(spot, c.strike, t, 0.06, iv, c.call).price
-        b = black_scholes(target, c.strike, max(t - 1800 / YEAR, 1e-6), 0.06, iv, c.call).price
-        out = max(0.05, premium + b - a - 2 * self.cfg.risk.slippage_points)
-        return (out - premium) * c.lot - round_trip(premium, out, c.lot, OPTIONS)
-
     def _enter(self, w: Idea, spot: float, now: float) -> Position | None:
         r = self.cfg.risk
         size, why = (self.news.check(w.symbol, w.side, now) if self.news else (1.0, ""))
@@ -261,37 +261,44 @@ class Desk:
             return None
         outlay = min(self.cash, r.capital * r.max_outlay_share, w.tags.get("max_outlay", 1e18))
         chain = self.options.chain(w.symbol, spot, now)
-        c, why = pick_option(chain, spot, w.side > 0, outlay, now, cheap=w.tags.get("cheap", False))
-        if c is None:
-            self._skip(w, f"no suitable option: {why}", now)
-            return None
-        bid, ask = self.options.quote(c, spot, now)
-        premium = ask + (0.05 if w.tags.get("cheap") else r.slippage_points)
-        loss = self.loss_at_stop(c, spot, w.stop, premium, now)
         allowed = r.capital * r.max_risk_share * size
         if not w.paper_only:  # a trade may not risk more than what is left of the day's limit
             allowed = min(allowed, r.capital * r.max_day_loss_share + self._day_net)
+        exit_by = self._exit_by(w, now)
+        cheap = w.tags.get("cheap", False)
+        v: Value | None = None
+        trial = False
+        sd = None if cheap or self.forecast is None else self.forecast(w.symbol, now, exit_by)
+        if sd:
+            v, trial, why = self._value(w, chain, spot, sd * spot, now, exit_by, outlay, allowed)
+            if v is None:
+                self._skip(w, why, now)
+                return None
+            c, loss = v.contract, v.loss
+        else:
+            c, why = pick_option(nearest(chain), spot, w.side > 0, outlay, now, cheap=cheap)
+            if c is None:
+                self._skip(w, f"no suitable option: {why}", now)
+                return None
+        bid, ask = self.options.quote(c, spot, now)
+        premium = ask + (0.05 if cheap else r.slippage_points)
+        if v is None:
+            loss = self.loss_at_stop(c, spot, w.stop, premium, now)
         lots = int(min(allowed // loss, outlay // (premium * c.lot)))
         if lots < 1:
             self._skip(w, f"one lot is too big: it risks ₹{loss:,.0f} and the limit is ₹{allowed:,.0f}", now)
             return None
-        chance = w.tags.get("p_win")
-        if chance is not None:
-            value = chance * self.gain_at_target(c, spot, w.target, premium, now) - (1 - chance) * loss
-            if value <= 0:
-                self._skip(w, f"not worth it: average value is ₹{value:,.0f} a lot after charges", now)
-                return None
-            w.tags["value"] = round(value * lots)
+        if v is not None:
+            lots = 1 if trial else max(1, v.best_lots(self.cash, lots))
         need = w.tags.get("min_reward_over_cost")
         if need:
             cost_points = round_trip(premium, premium, c.lot, OPTIONS) / c.lot + 2 * r.slippage_points + (ask - bid)
             if abs(c.delta or 0.5) * w.reward < need * cost_points:
                 self._skip(w, "target is too small for its costs", now)
                 return None
-        exit_by = w.tags.get("exit_at") or min(self._at(now, r.flat_by), hours_for(ist_date(now)).cash_close - 300)
-        if w.strategy == "scalp":
-            exit_by = min(exit_by, now + 30 * 60)
-        p = Position(next(self._ids), w, c, lots, lots * c.lot, premium, spot, now, loss * lots, exit_by)
+        plan = {} if v is None else dict(trial=trial, average=round(v.average * lots), win=v.win, target=v.target, worst=round(v.worst * lots), iv=v.iv,
+                                         capital_needed=None if trial else v.capital_needed())
+        p = Position(next(self._ids), w, c, lots, lots * c.lot, premium, spot, now, loss * lots, exit_by, plan=plan)
         if self.broker is not None:
             placed = self.broker.enter(p)
             if not placed:
@@ -301,6 +308,28 @@ class Desk:
         self.open.append(p)
         self.emit("open", self.describe(p, spot, now))
         return p
+
+    def _exit_by(self, w: Idea, now: float) -> float:
+        t = w.tags.get("exit_at") or min(self._at(now, self.cfg.risk.flat_by), hours_for(ist_date(now)).cash_close - 300)
+        return min(t, now + 30 * 60) if w.strategy == "scalp" else t
+
+    def _value(self, w: Idea, chain: list[Contract], spot: float, sd: float, now: float, exit_by: float, outlay: float,
+               allowed: float) -> tuple[Value | None, bool, str]:
+        """The best contract for this trade, whether it is only a trial, or the reason not to trade."""
+        r = self.cfg.risk
+        e = endings(now, exit_by, spot, w.side * (spot - w.stop), w.side * (w.target - spot), sd, w.tags.get("push", 0.0), w.tags.get("lasts", 1e9))
+        limits = dict(max_outlay=outlay, slippage=r.slippage_points)
+        v, why = best_contract(chain, spot, int(w.side), e, now, max_loss=allowed, **limits)
+        if v is not None and v.average > 0:
+            if self.broker is not None and v.growth(self.cash) <= 0:
+                return None, False, f"this account is too small for one lot: it needs about ₹{v.capital_needed():,.0f}"
+            return v, False, "ok"
+        reason = f"no suitable option: {why}" if v is None else f"not worth it: the average result is ₹{v.average:,.0f} a lot after charges"
+        if self.broker is not None or not self.on_trial(w.strategy):
+            return None, False, reason
+        left = r.capital * r.trial_day_share + min(0.0, self._day_trial)
+        v, why = best_contract(chain, spot, int(w.side), e, now, max_loss=min(allowed, left), near=0.004, **limits)
+        return (v, True, "trial") if v is not None else (None, False, f"trial trades have used their limit for today: {why}")
 
     def _at(self, now: float, hhmm: str) -> float:
         d = to_ist(now)
@@ -314,6 +343,7 @@ class Desk:
         self._roll(now)
         today = [t for t in trades if t.day == self._day.isoformat() and not t.paper_only]
         self._day_net, self._day_losses = sum(t.net for t in today), sum(t.net < 0 for t in today)
+        self._day_trial = sum(t.net for t in today if t.trial)
         self.open = list(positions)
         self.cash -= sum(p.premium_in * p.qty for p in positions)
         self._ids = itertools.count(1 + max([t.id for t in trades] + [p.id for p in positions], default=0))
@@ -362,17 +392,18 @@ class Desk:
         t = Trade(p.id, i.symbol, i.strategy, i.side.name, p.contract.symbol, p.lots, p.qty, p.entry_ts, now,
                   p.entry_spot, spot, i.stop, i.target, p.premium_in, out, costs, net,
                   i.side * (spot - p.entry_spot) / risk, reason, p.best, p.worst,
-                  ist_date(now).isoformat(), i.paper_only, "; ".join(i.reasons))
+                  ist_date(now).isoformat(), i.paper_only, "; ".join(i.reasons), bool(p.plan.get("trial")))
         self.trades.append(t)
         if not i.paper_only:
             self._day_net += net
             self._day_losses += net < 0
+            self._day_trial += net if p.plan.get("trial") else 0.0
         self.emit("close", {f: getattr(t, f) for f in Trade.__slots__})
 
     def _roll(self, now: float) -> None:
         d = ist_date(now)
         if d != self._day:
-            self._day, self._day_net, self._day_losses = d, 0.0, 0
+            self._day, self._day_net, self._day_losses, self._day_trial = d, 0.0, 0, 0.0
             self.waiting.clear()
 
     def describe(self, p: Position, spot: float, now: float) -> dict:
@@ -381,4 +412,4 @@ class Desk:
         return dict(id=p.id, **self._idea(p.idea), contract=p.contract.symbol, lots=p.lots, qty=p.qty,
                     premium_in=round(p.premium_in, 2), premium_now=round(bid, 2), entry_spot=round(p.entry_spot, 2),
                     spot=round(spot, 2), entry_ts=p.entry_ts, planned_loss=round(p.planned_loss), net=round(open_net),
-                    exit_by=p.exit_by, paper_only=p.idea.paper_only, chance=p.idea.tags.get("p_win"), value=p.idea.tags.get("value"))
+                    exit_by=p.exit_by, paper_only=p.idea.paper_only, plan=p.plan)

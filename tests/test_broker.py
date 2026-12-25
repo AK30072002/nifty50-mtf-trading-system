@@ -150,7 +150,7 @@ def test_bad_reference_is_refused(g):
 
 
 def permit():
-    t = [dict(net=100.0, day=f"d{i}", paper_only=False) for i in range(60)]
+    t = [dict(net=100.0 + i % 7, day=f"d{i}", paper_only=False) for i in range(60)]
     return issue(evaluate(t, 20000, Gate()), True)
 
 

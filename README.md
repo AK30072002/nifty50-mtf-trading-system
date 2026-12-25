@@ -2,7 +2,11 @@
 
 Shows where live orders are going in the 50 NIFTY stocks, what that does to NIFTY, and paper trades NIFTY and stock options on it. The dashboard runs on your own computer.
 
-**Status: ready for live paper trading. Real orders are locked.** It has been tested with made-up prices and a stand-in for Upstox, not yet with a real Upstox account. The older chart setups lost money on 12 years of real prices ([docs/backtest.md](docs/backtest.md)). The live order-flow setups cannot be tested on old prices, so only live paper trading can show whether they work.
+**Status: ready for live paper trading. Real orders are locked.** It has been tested with made-up prices and a stand-in for Upstox, not yet with a real Upstox account.
+
+- **Day trend** made ₹369 a trade after charges on NIFTY prices from 2011 to 2023, winning 38% of the time. In the later years it made ₹231, which is not enough to call proven ([docs/reel.md](docs/reel.md)).
+- **Order flow and stock block** need real order data, which old prices do not have. They trade one lot on trial until 30 live results are in.
+- **The older chart setups** lost money on 12 years of prices ([docs/backtest.md](docs/backtest.md)). They are followed and scored, and trade only if the live odds make them worth their costs.
 
 The rules, formulas and sources are in [docs/design.md](docs/design.md).
 
@@ -36,7 +40,11 @@ What to look at first:
 | Where the orders are going | Which of the 50 stocks are being bought and sold right now, ranked by strength |
 | What is moving NIFTY | How many index points each stock has added or taken away today |
 | Live odds | Chance that NIFTY’s next move is up or down, and how often that has been right so far |
-| Every setup, scored live | Real results of each setup, including trades the account did not take |
+| Is the option worth its price? | How much NIFTY is likely to move, against how much the option price assumes |
+| Do stocks follow their orders? | A live test, every 15 minutes, of whether stocks with net buying really rise more |
+| Every setup, scored live | Real results of each setup, including trades the account did not take, and the chance that they are not luck |
+
+Expect few trades. Day trend trades once or twice a week on average, trial trades stop for the day once they have lost ₹2,000, and everything else waits until it is worth its costs.
 
 Everything it learns is kept in the `data` folder, along with a recording of every price update.
 
@@ -48,6 +56,7 @@ Everything it learns is kept in the `data` folder, along with a recording of eve
 | `n50 backtest --walk` | Tests the strategies on that history, compares them with random entries, and shows what a higher win rate costs |
 | `n50 backtest --csv file.csv` | The same on your own 1-minute file |
 | `n50 backtest --minutes "folder/**/NIFTY.txt" --vix "folder/**/INDIAVIX.txt"` | Many years of minute files, scaled to today's index level |
+| `n50 backtest --minutes … --futures "folder/**/NIFTY_F1.txt" --vix …` | The day-trend setup on the same files |
 | `n50 paper` | Live prices, ₹20,000 of paper money |
 | `n50 replay 2027-01-04` | Runs a recorded day again, price by price |
 | `n50 report` | Paper results, and what is still missing before real orders unlock |
@@ -55,7 +64,7 @@ Everything it learns is kept in the `data` folder, along with a recording of eve
 
 ## What unlocks real orders
 
-All of these, measured on paper trades: 90% winning trades, at least 50 trades, at least 30 trading days, ₹1.20 earned per ₹1 lost, and a deepest fall under 25% of capital. After that you also need a Groww API plan and:
+All of these, measured on paper trades: 90% winning trades, at least 50 trades, at least 30 trading days, ₹1.20 earned per ₹1 lost, a deepest fall under 25% of capital, and a 95% chance that the result is not luck. After that you also need a Groww API plan and:
 
 - `TRADING_MODE=live` and `LIVE_ORDERS_ENABLED=true` in `.env`
 - a static IP registered with Groww
@@ -65,7 +74,7 @@ The limits are in [config/settings.toml](config/settings.toml). Lowering them re
 
 ## Three rules the code keeps
 
-1. Chart setups are approved by closed candles only. The two order-flow setups act on live trades. Either way, a signal is never changed afterwards.
+1. Chart setups are approved by closed candles only. The two order-flow setups act on live trades, and day trend acts when a 5-minute candle has closed. Either way, a signal is never changed afterwards.
 2. Demo, backtest, replay, paper and live share the same signal and trade code. Where the order of events inside a candle is unknown, the worst order is assumed.
 3. Real orders stay off by default.
 
@@ -75,11 +84,11 @@ The limits are in [config/settings.toml](config/settings.toml). Lowering them re
 | --- | --- |
 | `src/n50/market` | Market hours, holidays, running and closed candles, NIFTY 50 list |
 | `src/n50/signals` | Patterns, one engine per timeframe, confirmation steps, strategies |
-| `src/n50/context` | Live order flow (`tape.py`), live odds (`odds.py`), options and Greeks, footprint, news |
+| `src/n50/context` | Live order flow (`tape.py`), live odds (`odds.py`), volatility forecast (`volatility.py`), options and Greeks, footprint, news |
 | `src/n50/risk` | Charges, probabilities, the live lock |
-| `src/n50/trade` | Entries, exits, position size, paper fills |
+| `src/n50/trade` | What a trade is worth and which option to buy (`value.py`), entries, exits, position size, paper fills |
 | `src/n50/broker` | Groww, Upstox data, rate limits, real orders, made-up market |
-| `src/n50/research` | Backtest, walk-forward, win-rate study |
+| `src/n50/research` | Live scoreboard and order test, backtest, walk-forward, win-rate study |
 | `src/n50/app` | Engine and dashboard |
 
 Run the tests with `python -m pytest`.

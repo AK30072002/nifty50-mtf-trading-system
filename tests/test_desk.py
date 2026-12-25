@@ -161,4 +161,4 @@ def test_expiry_dates():
     assert weekly_expiry(date(2026, 12, 28)) == date(2026, 12, 29)
     assert monthly_expiry(date(2026, 12, 1)) == date(2026, 12, 29)
     now = epoch(date(2026, 12, 29), T(10))
-    assert {c.expiry for c in ModelOptions().chain("NIFTY", 25000, now)} == {epoch(date(2027, 1, 5), T(15, 30))}
+    assert {c.expiry for c in ModelOptions().chain("NIFTY", 25000, now)} == {epoch(date(2027, 1, k), T(15, 30)) for k in (5, 12)}  # never today's

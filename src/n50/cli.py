@@ -11,7 +11,7 @@ import webbrowser
 from datetime import date
 
 from .config import Settings, load_env, load_settings
-from .market.clock import is_trading_day, ist_date, next_trading_day
+from .market.clock import is_trading_day, ist_date, next_trading_day, to_ist
 
 
 def _serve(engine, port: int, open_page: bool) -> None:
@@ -30,7 +30,7 @@ def demo(cfg: Settings, a) -> None:
     from .app.engine import Engine
     from .broker.sim import SimMarket
     from .store import Journal
-    from .trade.pricing import ModelOptions
+    from .trade.pricing import ModelOptions, nearest
 
     d = max(date.today(), date(2026, 12, 28))
     d = d if is_trading_day(d) else next_trading_day(d)
@@ -55,7 +55,7 @@ def demo(cfg: Settings, a) -> None:
                 e.post(x)
             if t % 60 == 0 and "NIFTY" in sim.level:
                 spot = sim.level["NIFTY"]
-                e.tell(lambda t=t, s=spot: e.set_chain(e.options.chain("NIFTY", s, t), s, t))
+                e.tell(lambda t=t, s=spot: e.set_chain(nearest(e.options.chain("NIFTY", s, t)), s, t))
             if t % 300 == 0:
                 for m in sim.members:
                     oi = 1e6 * (1 + sim.rng.gauss(0, 0.01))
@@ -110,9 +110,9 @@ def _check_upstox(cfg: Settings) -> None:
     print(f"Instrument list: {len(u.rows):,} rows" + (f", MISSING {', '.join(missing)}" if missing else ", all 50 stocks found"))
     c = u.candles("NIFTY", 1, time.time() - 5 * 86400, time.time())
     print(f"History: {len(c)} one-minute NIFTY candles in the last 5 days" + (f", last close {c[-1].close:,.2f}" if c else ""))
-    ex = UpstoxOptions(u, None).expiry("NIFTY", time.time())
-    chain = u.option_chain("NIFTY", ex)
-    print(f"Option chain for {ex}: {len(chain)} contracts, lot {chain[0].lot if chain else 'unknown'}, {sum(bool(k.bid and k.ask) for k in chain)} with live bid and ask")
+    ex = UpstoxOptions(u, None).expiries("NIFTY", time.time())
+    chain = [c for e in ex for c in u.option_chain("NIFTY", e)]
+    print(f"Option chain for {' and '.join(map(str, ex))}: {len(chain)} contracts, lot {chain[0].lot if chain else 'unknown'}, {sum(bool(k.bid and k.ask) for k in chain)} with live bid and ask")
     got: dict[str, int] = {}
     full = [0]
     said: list[str] = []
@@ -177,6 +177,8 @@ def _long_backtest(cfg: Settings, a) -> None:
     from .research.history import VixOptions, blocks, read_minutes
     from .research.study import by_strategy, summarise
 
+    if a.futures:
+        return _day_trend_backtest(cfg, a)
     files = sorted(glob(a.minutes, recursive=True))
     print(f"Reading {len(files)} files...")
     candles = read_minutes(files, a.symbol, a.label)
@@ -195,6 +197,28 @@ def _long_backtest(cfg: Settings, a) -> None:
     groups += [summarise(y, [t for t in trades if t.day[:4] == y]) for y in sorted({t.day[:4] for t in trades})]
     for s in groups:
         print(f"{s.name:<18}{s.trades:>6} trades  won {s.win_rate:>4.0%}  ₹{s.net:>7,.0f} a trade ({s.net_lo:,.0f} to {s.net_hi:,.0f})  {s.verdict}")
+
+
+def _day_trend_backtest(cfg: Settings, a) -> None:
+    """The day-trend setup with its volatility forecast and choice of contract, on old minutes of NIFTY, its future and India VIX."""
+    from glob import glob
+
+    from .research.daytrend import run
+    from .research.history import read_minutes
+    from .research.study import summarise
+    from .risk.probability import chance_real
+
+    if not a.vix:
+        sys.exit("This test needs --vix as well, because option prices follow it.")
+    nifty, future, vix = (read_minutes(sorted(glob(p, recursive=True)), s, a.label) for p, s in ((a.minutes, "NIFTY"), (a.futures, "FUT"), (a.vix, "VIX")))
+    trades = run(nifty, future, vix, cfg)
+    if not trades:
+        sys.exit("No trades.")
+    print(f"\nday_trend, {trades[0].day} to {trades[-1].day}, scaled to today's index level. Option prices come from a model that follows India VIX.\n")
+    for name, part in [("all", trades)] + [(y, [t for t in trades if t.day[:4] == y]) for y in sorted({t.day[:4] for t in trades})]:
+        s = summarise(name, part)
+        print(f"{s.name:<6}{s.trades:>6} trades  won {s.win_rate:>4.0%}  ₹{s.net:>7,.0f} a trade ({s.net_lo:,.0f} to {s.net_hi:,.0f})")
+    print(f"\nChance this is not luck, allowing for 50 ideas tried: {chance_real([t.net for t in trades], 50) or 0:.0%}")
 
 
 def do_backtest(cfg: Settings, a) -> None:
@@ -252,7 +276,7 @@ def _run(cfg: Settings, a, broker_factory=None) -> None:
     label = "Live: real money" if broker_factory else "Paper: real prices, no real orders"
     mem = members(today)
     e = Engine(cfg, options, journal, day=today, label=label, news=NewsEngine(mem, make_scorer(), events=events),
-               flow_quality="broker ticks" if free else "estimate", memory=cfg.data_dir / "live-odds.json")
+               flow_quality="broker ticks" if free else "estimate", memory=cfg.data_dir)
     if broker_factory:
         e.mode = "live"
         e.desk.broker = broker_factory(g, e, options)
@@ -317,7 +341,7 @@ def _paper_checks(cfg: Settings):
     from .store import Journal
 
     t = Journal(cfg.data_dir / "journal.db").trades("paper")
-    return evaluate([dict(net=x.net, day=x.day, paper_only=x.paper_only) for x in t], cfg.risk.capital, cfg.gate), t
+    return evaluate([dict(net=x.net, day=x.day, paper_only=x.paper_only) for x in t], cfg.risk.capital, cfg.gate, len(cfg.strategies)), t
 
 
 def report(cfg: Settings, a) -> None:
@@ -381,6 +405,7 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--csv", default=None, help="1-minute history in a CSV file")
     s.add_argument("--minutes", default=None, help='pattern for many minute files, such as "data/**/NIFTY.txt"')
     s.add_argument("--vix", default=None, help="the same for India VIX, used for option prices")
+    s.add_argument("--futures", default=None, help="the same for the NIFTY future; tests the day-trend setup")
     s.add_argument("--label", choices=("start", "end"), default="end", help="whether a file stamps each minute with its start or its end")
     s.add_argument("--walk", action="store_true", help="also run the walk-forward test (slower)")
     for out in (sys.stdout, sys.stderr):

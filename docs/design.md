@@ -2,7 +2,7 @@
 
 25 December 2026
 
-The system watches live orders in the 50 NIFTY stocks and paper trades options on what it sees. The older chart setups lost ₹108 a trade on 12 years of real prices ([backtest results](backtest.md)), so they now trade only when live orders agree. Real orders stay locked.
+The system watches live orders in the 50 NIFTY stocks and paper trades options on what it sees. The older chart setups lost ₹108 a trade on 12 years of real prices ([backtest results](backtest.md)), so they now trade only when the live odds make them worth their costs. One new setup, day trend, made money on the same prices ([what the reel added](reel.md)). Real orders stay locked.
 
 ## Decisions made
 
@@ -71,21 +71,38 @@ The 50 results should add up to roughly NIFTY’s own move. The dashboard shows 
 
 **Live odds**
 
-`odds up = 1 × 1.17 (momentum) × 1.23 (above VWAP) × 1.18 (volume) = 1.70, or 63%`
+`odds up = 1 × 1.04 (above VWAP) × 1.04 (futures orders) × 1.06 (stocks agreeing) = 1.15, or 53%`
 
-- The first three multipliers are the ones shown in video 2. Orders in the 50 stocks, orders in NIFTY futures, waiting orders, stocks agreeing and the 5m, 15m and 1h trend start at ×1.00, which means not proven yet.
+- Video 2 uses ×1.17, ×1.23 and ×1.18, which gives 63%. On real NIFTY prices from 2011 to 2023 those moments were right 51% to 52% of the time, so the system starts from measured values instead.
+- Orders in the 50 stocks and waiting orders cannot be measured from old prices. They start at ×1.00, which means not proven yet, and can move quickly.
 - Each reading is checked against what NIFTY does next: one average 5-minute range up, or the same distance down.
 - After every check all multipliers are corrected. Evidence that keeps being wrong fades towards ×1.00 or below.
-- The chance of reaching a trade’s target before its stop is worked out from the same odds. A trade is refused if its average value after charges is not above zero.
 
-**The two live setups**
+**Do stocks follow their orders?**
+
+NIFTY alone gives one answer at a time, so proof would take weeks. Every 15 minutes the system also checks all 50 stocks: did those with net buying rise more than NIFTY explains, and those with net selling fall more? Taking out each stock’s usual share of NIFTY’s move (its beta) leaves many more independent answers.
+
+**The three live setups**
 
 | Setup | Entry | Exit |
 | --- | --- | --- |
-| Order flow (NIFTY option) | Odds of 58% or more, and orders in the 50 stocks point the same way | 1:2 target, stop, 3:20 PM, or when the odds turn |
+| Day trend (NIFTY option) | Once a day from 9:50 AM to 2:15 PM: price on one side of VWAP, the 5m, 15m and 1h trends agreeing, and a day that is already trending | Stop 2 average 5-minute ranges, target 6, or 3:20 PM |
+| Order flow (NIFTY option) | Orders in the 50 stocks lean one way, at least four more pieces of live evidence agree than disagree, and neither VWAP nor futures orders disagree | 1:2 target, stop, 3:20 PM, or when stock and futures orders turn round |
 | Stock block (stock option) | One of the top three stocks on either side. A burst of at least 2.5 times the usual trade leaves a price zone, then price moves out of it on the right side of VWAP with orders still coming | 1:2 target, stop behind the zone, 3:20 PM, or when momentum fades |
 
-These act on live prices, not on finished candles. The chart setups still trade, but only when the live odds or live orders agree.
+Day trend comes from [the reel’s list](reel.md) and has 13 years of history behind it. The other two are on trial: one lot each, at most ₹2,000 lost on trial trades in a day, until 30 live results are in. After that they trade only if the evidence makes them worth their costs. The chart setups follow the same rule, without a trial.
+
+## What a trade is worth
+
+Every trade is valued before it is taken. A trade with an average result below zero is refused.
+
+1. **Movement.** A forecast from the last 5 minutes, half hour, today, yesterday, the last week and India VIX.
+2. **Endings.** The forecast and the odds give the chance of stop, target or running out of time.
+3. **Option price at each ending**, including the value lost to time, the bid-ask gap, slippage and charges.
+4. **Contract.** The strike and expiry with the best average, from the next two NIFTY expiries, that fits the ₹2,000 risk limit.
+5. **Size.** One lot on this account. A larger account takes up to half of what Kelly’s rule allows. With real money, a trade that is too big for the account is refused.
+
+The open trade shows its chance of a profit, average result, average loss in the worst 1 in 20 cases, and the capital it needs to be a sensible bet.
 
 **Open projects checked**
 
@@ -152,7 +169,7 @@ flowchart TD
     watch --> trade
 ```
 
-The main column is the path for chart setups, which wait for closed candles. The two order-flow setups skip the candles: they read live trades directly, then pass the same risk gate.
+The main column is the path for chart setups, which wait for closed candles. Day trend needs only the closed 5-minute candle, VWAP and the trends. The two order-flow setups read live trades directly. All of them pass the same risk gate.
 
 **Language and tools**
 
@@ -263,6 +280,7 @@ All of them pass the same filters, costs and risk limits.
 
 | Strategy | From | Rule |
 | --- | --- | --- |
+| Day trend | The reel, project 12 | See “Live order flow” |
 | Order flow, stock block | Videos 2, 17 and 19 | See “Live order flow” |
 | Multi-timeframe | Videos 4 and 18 | The five steps above |
 | Failed breakout | Video 6 | A level breaks, the 5-minute candle closes back inside with a long wick, and the next candle confirms |
@@ -305,9 +323,10 @@ Video 6 shorts NIFTY futures with a 14.06-point stop and an 85.31-point target, 
 
 **Options checks before a buy**
 
-- Delta between 0.40 and 0.65, a bid-ask gap under 3% of the premium and enough open interest.
+- The best average result after costs, a bid-ask gap under 3% of the premium and enough open interest.
 - Never a contract that expires today. Stock options are also skipped the day before expiry, because they settle in shares.
-- Implied volatility, actual volatility and open-interest walls are shown on the dashboard. They do not block trades yet.
+- Movement expected against movement paid for. If the option is dear, the average result falls below zero and the trade is refused.
+- Open-interest walls are shown on the dashboard. They do not block trades.
 - Greeks and prices are tested against your reference sheets: the sample call gives 10.4506, matching the sheet.
 
 ## What unlocks real orders
@@ -321,6 +340,7 @@ You asked for at least 9 winning trades in 10. No design can promise that, so it
 | Trading days | 30 |
 | Profit earned per ₹1 lost | ₹1.20 |
 | Deepest fall in capital | Under 25% |
+| Chance it is skill, not luck | 95% |
 
 Each real order then also needs your approval on the dashboard. The closing-auction strategy is excluded for good.
 
@@ -341,25 +361,28 @@ Smaller targets win more often, up to the point where charges eat the win itself
 
 | Test | Result |
 | --- | --- |
-| 89 automatic tests | All pass |
+| 111 automatic tests | All pass |
 | Random prices, 4,800 made-up days per strategy | Every strategy averages zero before costs, within error. The code does not see the future |
 | Full day from history to orders with a pretend broker | Every unit bought was sold, and a stop was placed each time |
 | Recorded day replayed | Same trades as the first run |
-| Real NIFTY history, 2011 to February 2023 | Loses money: 3,821 trades, 37% won, −₹108 a trade after charges |
+| Day trend on real NIFTY history, 2011 to February 2023 | 1,402 trades, 38% won, +₹369 a trade after charges |
+| The same, 2017 to 2023 only | 633 trades, 36% won, +₹231 a trade; likely range −₹30 to +₹504 |
+| A fairly priced option with no signal | Valued at exactly minus its costs, so the calculation does not invent profit |
+| Chart setups on real NIFTY history, 2011 to February 2023 | Loses money: 3,821 trades, 37% won, −₹108 a trade after charges |
 | The same with the 50-stock check, 2017 to 2023 | 543 trades, 40% won, +₹23 a trade; too close to zero to call a profit |
 | 45 stocks, 2017 to 2023 | Signals no better than a random direction |
-| Live odds in a made-up market where orders do predict price | The system finds it: about 75% of 265 checks right |
-| The same where orders predict nothing | The system does not invent it: 98 of 185 right, no better than a coin |
+| Live odds in a made-up market where orders do predict price | The system finds it: 209 of 277 checks right, and the 50-stock order test is sure within 6 days |
+| The same where orders predict nothing | The system does not invent it: 96 of 204 right, no better than a coin, and the order test says 53% |
 | Start-up on a stand-in for Upstox | Works |
 | Real Upstox or Groww account | Not tested yet |
 
-SEBI found that [87.7% of individual F&O traders lost money in FY26](https://www.businesstoday.in/markets/story/rs91685-cr-lost-88-of-individual-traders-lost-money-in-fy26-options-drove-92-of-losses-550474-2026-08-21). The chart setups, as they stand, would have been part of that majority. The order-flow setups have no live results yet.
+SEBI found that [87.7% of individual F&O traders lost money in FY26](https://www.businesstoday.in/markets/story/rs91685-cr-lost-88-of-individual-traders-lost-money-in-fy26-options-drove-92-of-losses-550474-2026-08-21). The chart setups, as they stand, would have been part of that majority. Day trend did better on the same prices but is not proven, and the order-flow setups have no live results yet.
 
 ## Next steps
 
 1. Run the demo and look at the dashboard.
 2. Create the free Upstox token, run `n50 check`, then run `n50 paper` on trading days.
-3. After about two weeks, read the live scoreboard and the odds panel.
+3. After about two weeks, read the live scoreboard, the order test and the odds panel.
 4. Look at the Groww API plan and a static IP only if the lock opens.
 
 ## Sources

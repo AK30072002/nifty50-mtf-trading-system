@@ -5,7 +5,7 @@ from helpers import random_days
 
 from n50.market.candles import CandleBuilder
 from n50.market.clock import hours_for, is_trading_day, to_ist
-from n50.market.model import ClosedCandle, RunningCandle, RunningCandleError, Tick, require_closed
+from n50.market.model import RunningCandle, RunningCandleError, Tick, require_closed
 from n50.signals.pipeline import SymbolPipeline
 from n50.signals.timeframe import TimeframeEngine
 

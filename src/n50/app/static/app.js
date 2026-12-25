@@ -28,7 +28,7 @@ const cls = x => x > 0 ? "up" : x < 0 ? "down" : "dim";
 const T = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false });
 const D = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
 const at = t => T.format(new Date(t * 1000)), day = t => D.format(new Date(t * 1000));
-const NAMES = { order_flow: "Order flow", stock_block: "Stock block", mtf: "Multi-timeframe", failed_breakout: "Failed breakout", value_area_break: "Value-area break", opening_range: "Opening range", scalp: "Scalp", closing_auction: "Closing auction" };
+const NAMES = { day_trend: "Day trend", order_flow: "Order flow", stock_block: "Stock block", mtf: "Multi-timeframe", failed_breakout: "Failed breakout", value_area_break: "Value-area break", opening_range: "Opening range", scalp: "Scalp", closing_auction: "Closing auction" };
 const nm = k => NAMES[k] || k;
 const sidePill = x => x ? h("span", { class: "pill " + (x === "LONG" ? "up" : "down") }, x === "LONG" ? "▲ Long" : "▼ Short") : null;
 const trend = t => t === "up" ? h("span", { class: "up" }, "▲ Up") : t === "down" ? h("span", { class: "down" }, "▼ Down") : h("span", { class: "dim" }, "Sideways");
@@ -114,7 +114,8 @@ const kv = (...p) => h("dl", {}, p.filter(Boolean).map(([k, v]) => [h("dt", {}, 
 function tradeCard(p) {
   return h("div", { class: "card" }, h("h3", {}, h("span", {}, p.contract), h("span", { class: cls(p.net) }, rs(p.net))),
     kv(["Why", nm(p.strategy)], ["Direction", sidePill(p.side)], ["Lots", `${p.lots} (${p.qty} units)`], ["Premium", `${num(p.premium_in)} → ${num(p.premium_now)}`],
-      ["Stop / target", `${num(p.stop, N1)} / ${num(p.target, N1)}`], ["Price now", num(p.spot, N1)], ["Planned loss at stop", rs(p.planned_loss)], p.chance && ["Chance of target first", pct(p.chance)], p.value && ["Average value after charges", rs(p.value)], ["Out by", at(p.exit_by)],
+      ["Stop / target", `${num(p.stop, N1)} / ${num(p.target, N1)}`], ["Price now", num(p.spot, N1)], ["Planned loss at stop", rs(p.planned_loss)], ["Out by", at(p.exit_by)],
+      ...(p.plan.win === undefined ? [] : [["Chance of a profit", pct(p.plan.win)], ["Average result expected", rs(p.plan.average)], ["Worst 1 in 20, on average", rs(-p.plan.worst)], p.plan.trial ? ["Kind", "Trial: edge not proven"] : ["Sensible from capital of", rs(p.plan.capital_needed)]]),
       p.odds && ["By chance alone: target / stop", `${pct(p.odds.target)} / ${pct(p.odds.stop)}`]));
 }
 
@@ -187,9 +188,27 @@ function drawFlow(f, v) {
   put("prints", f.prints.length ? f.prints.slice(0, 10).map(p => h("div", { class: "ev" }, h("span", { class: "dim" }, at(p.ts)), h("span", {}, h("strong", {}, p.symbol), h("span", { class: p.side > 0 ? "up" : "down" }, p.side > 0 ? " ▲ bought " : " ▼ sold "), cr(p.value).slice(1), ` at ${num(p.price)}`))) : none("None yet."));
 }
 
+const status = x => x.name === "closing_auction" ? "Paper only" : x.benched ? "Watch only" : x.name === "day_trend" ? "Trading" : x.name === "order_flow" || x.name === "stock_block" ? (x.n < 30 ? "On trial, one lot" : "Trading if worth it") : "Trading if worth it";
+
+function drawVol(v) {
+  const f = v.forecast, i = v.implied;
+  if (!f) return put("vol", none("Needs a few days of price history."));
+  const cheap = i ? f / i : null, word = cheap === null ? "Waiting for option prices" : cheap >= 1.05 ? "Options look cheap" : cheap <= .95 ? "Options look dear" : "Options look fairly priced", top = Math.max(f, i || 0) * 1.05;
+  const bar = (t, x, col) => h("div", { class: "vb" }, h("span", {}, t), h("div", {}, h("i", { style: `width:${100 * (x || 0) / top}%;background:var(${col})` })), h("strong", {}, x ? pct(x, 1) : "–"));
+  put("vol", h("div", { class: "word" }, word), bar("Movement likely", f, "--up"), bar("Movement paid for", i, "--dim"),
+    h("p", { class: "note" }, cheap === null ? "The option chain has not arrived yet." : cheap >= 1 ? "NIFTY is likely to move more than option prices assume, so time decay is easier to beat." : "Option prices assume more movement than is likely, so time decay eats most of a gain. The system trades only when the average result is still positive.",
+      v.rest ? ` A normal move from now to the close is ±${N0.format(v.rest)} points.` : ""));
+}
+
+function drawOrderTest(t) {
+  put("ordertest", t.windows ? [h("div", { class: "word" }, t.windows < 20 ? "Too early to say" : t.real >= .95 ? "Yes, so far" : t.real <= .5 ? "No sign of it" : "Not proven"),
+    kv(["Stocks checked", N0.format(t.stocks)], ["Moved with their orders", `${pct(t.right / t.stocks, 1)}`], ["Average move with the orders", `${sgn(t.average, 3)} ranges`], ["Chance it is real", t.real === null ? "–" : pct(t.real)]),
+    h("p", { class: "note" }, `Every 15 minutes: do stocks with net buying rise more than NIFTY explains, and stocks with net selling fall more? ${t.windows} rounds so far. A trade needs about 0.2 ranges to pay its costs.`)] : none("The first answer comes 15 to 30 minutes after the market opens."));
+}
+
 function drawScores(t) {
-  put("scores", t.length ? table([["Setup"], ["Live results", 1], ["Won", 1], ["True rate likely", 1], ["Average result", 1], ["Status"]], t.map(x => h("tr", {}, h("td", {}, nm(x.name)), h("td", { class: "n" }, x.n), h("td", { class: "n" }, pct(x.wins / x.n)), h("td", { class: "n dim" }, `${pct(x.range[0])}–${pct(x.range[1])}`),
-    h("td", { class: "n " + cls(x.avg) }, sgn(x.avg) + "R"), h("td", {}, x.name === "closing_auction" ? "Paper only" : x.benched ? "Watch only" : x.n < 30 ? "Trading, too early to judge" : "Trading")))) : [h("tbody", {}, h("tr", {}, h("td", { class: "dim" }, "No live results yet.")))]);
+  put("scores", t.length ? table([["Setup"], ["Live results", 1], ["Won", 1], ["True rate likely", 1], ["Average result", 1], ["Chance it is real", 1], ["Status"]], t.map(x => h("tr", {}, h("td", {}, nm(x.name)), h("td", { class: "n" }, x.n), h("td", { class: "n" }, pct(x.wins / x.n)), h("td", { class: "n dim" }, `${pct(x.range[0])}–${pct(x.range[1])}`),
+    h("td", { class: "n " + cls(x.avg) }, sgn(x.avg) + "R"), h("td", { class: "n" }, x.real === null ? "–" : pct(x.real)), h("td", {}, status(x))))) : [h("tbody", {}, h("tr", {}, h("td", { class: "dim" }, "No live results yet.")))]);
 }
 
 function draw(v) {
@@ -198,7 +217,7 @@ function draw(v) {
   $("price").textContent = num(v.price);
   if (v.price && v.prev_close) { const d = v.price - v.prev_close; $("chg").textContent = `${d > 0 ? "▲" : "▼"} ${sgn(d)} (${sgn(100 * d / v.prev_close)}%)`; $("chg").className = cls(d); }
   $("fut").textContent = (v.future ? `Future ${num(v.future, N1)}` : "") + (v.vix ? `  VIX ${num(v.vix, N1)}` : "");
-  drawOdds(v.chance); drawFlow(v.flow, v); drawScores(v.scores);
+  drawOdds(v.chance); drawVol(v.vol); drawOrderTest(v.ordertest); drawFlow(v.flow, v); drawScores(v.scores);
   $("banner").hidden = !v.halted; $("banner").textContent = v.halted ? `No new trades: ${v.halted}.` : "";
   $("stop").textContent = v.halted === "stopped by you" ? "Allow new trades" : "Stop new trades"; $("stop").dataset.on = v.halted === "stopped by you" ? "1" : "";
   if ($("symbol").options.length < 2 && v.stocks.length) { put("symbol", ["NIFTY", ...v.stocks.map(x => x.symbol).sort()].map(x => h("option", { value: x }, x))); $("symbol").value = sym; }
@@ -210,8 +229,7 @@ function draw(v) {
 
   drawFootprint(v);
   const c = v.chain;
-  put("chain", c ? kv(["Put/call ratio", num(c.pcr)], ["Most call interest above", num(c.call_wall, N0)], ["Most put interest below", num(c.put_wall, N0)], ["Expected volatility", pct(c.atm_iv, 1)], ["Actual volatility lately", pct(v.realised_vol, 1)],
-    ["Expected move to expiry", c.expected_move ? "±" + num(c.expected_move, N0) : "–"], ["Dealer gamma (estimate)", c.gamma_exposure === null ? "–" : `${sgn(c.gamma_exposure / 1e7, 0)} crore per 1%`], ["Quotes that do not add up", c.parity_flags.length ? c.parity_flags.map(k => N0.format(k)).join(", ") : "none"]) : none("Waiting for the option chain."));
+  put("chain", c ? kv(["Put/call ratio", num(c.pcr)], ["Most call interest above", num(c.call_wall, N0)], ["Most put interest below", num(c.put_wall, N0)], ["Expected move to expiry", c.expected_move ? "±" + num(c.expected_move, N0) : "–"], ["Dealer gamma (estimate)", c.gamma_exposure === null ? "–" : `${sgn(c.gamma_exposure / 1e7, 0)} crore per 1%`], ["Quotes that do not add up", c.parity_flags.length ? c.parity_flags.map(k => N0.format(k)).join(", ") : "none"]) : none("Waiting for the option chain."));
 
   const st = v.stats;
   put("tiles", [["Net result", h("span", { class: cls(st.net), style: "font-size:inherit" }, rs(st.net))], ["Capital", rs(st.cash)], ["Won", st.trades ? `${pct(st.wins / st.trades)}` : "–"], ["Trades", st.trades], ["Charges paid", rs(st.costs)]].map(([t, x]) => h("div", {}, h("b", {}, x), h("span", {}, t === "Won" && st.trades ? `Won (true rate likely ${pct(st.range[0])} to ${pct(st.range[1])})` : t))));

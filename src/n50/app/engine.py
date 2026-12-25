@@ -8,29 +8,33 @@ import time
 from collections import deque
 from concurrent.futures import Future
 from dataclasses import asdict
+from datetime import date
 from typing import Callable
 
 from ..config import Settings
 from ..context.breadth import BreadthEngine
 from ..context.flow import Footprint
 from ..context.news import NewsEngine
-from ..context.odds import LiveOdds, gather, reach_target
-from ..context.options import ChainView, read_chain, realised_vol
+from ..context.odds import LiveOdds, gather
+from ..context.options import ChainView, read_chain
 from ..context.tape import FlowBoard, Tape
+from ..context.volatility import VolForecast
 from ..market.clock import hours_for, in_session, is_trading_day, ist_date, to_ist
 from ..market.model import TIMEFRAMES, ClosedCandle, Side, Tick
 from ..market.universe import members
+from ..research.ordertest import OrderTest
 from ..research.scoreboard import Scoreboard
 from ..research.scoring import SignalScorer
 from ..risk.gate import evaluate
 from ..risk.probability import TrackRecord, path_odds, wilson
 from ..signals.idea import Idea
-from ..signals.live import LIVE, OrderFlow, StockBlock
+from ..signals.live import LIVE, OWN_RULES, DayTrend, OrderFlow, StockBlock
 from ..signals.pipeline import SymbolPipeline
 from ..store import Journal
 from ..trade.desk import Desk, Position
 from ..trade.pricing import OptionSource
 from ..trade.runner import Runner
+from ..trade.value import market_vol, push_from
 
 log = logging.getLogger("n50.engine")
 FUT = "NIFTY-FUT"
@@ -41,7 +45,7 @@ class Engine:
     def __init__(self, cfg: Settings, options: OptionSource, journal: Journal, *, day, label: str,
                  flow_quality: str = "estimate", news: NewsEngine | None = None, broker=None, clock: Callable[[], float] = time.time,
                  memory=None):
-        """memory is the file that keeps what the live odds have learned between days."""
+        """memory is the folder that keeps what the live tests have learned between days."""
         self.cfg, self.options, self.journal, self.label = cfg, options, journal, label
         self.now = clock
         self.mode = "live" if broker else ("demo" if label.startswith("Demo") else "paper")
@@ -51,13 +55,17 @@ class Engine:
         self.flow = Footprint(quality=flow_quality)
         self.desk = Desk(cfg, options, breadth=self.breadth, news=self.news, broker=broker,
                          final_check=lambda s, side: self.runners[s].pipe.confirm.final_check(side), on_event=self._event,
-                         live_check=self._live_check)
+                         live_check=self._live_check, forecast=self._forecast,
+                         on_trial=lambda s: s in LIVE and self.scores.count(s) < cfg.bench_after)
         self.board = FlowBoard(self.members)
         self.fut = Tape(FUT)
-        self.odds = LiveOdds(memory)
-        self.scores = Scoreboard(cfg.bench_after)
+        self.odds = LiveOdds(memory / "live-odds.json" if memory else None)
+        self.order_test = OrderTest(memory / "order-test.json" if memory else None)
+        self.vols = {s: VolForecast() for s in ["NIFTY"] + [m.symbol for m in self.members]}
+        self.implied: float | None = None
+        self.scores = Scoreboard(cfg.bench_after, proven=("day_trend",))
         self.scores.on_result = lambda s, day, r: journal.score(self.mode, s, day, r)
-        self.order_flow, self.stock_block = OrderFlow(cfg.odds_need), StockBlock()
+        self.day_trend, self.order_flow, self.stock_block = DayTrend(), OrderFlow(), StockBlock()
         self._bars: dict[int, list[float]] = {}   # NIFTY futures volume per minute: [bought, sold]
         self.live_since: float | None = None
         self.runners: dict[str, Runner] = {}
@@ -134,17 +142,24 @@ class Engine:
             progress(f"reading history {n + 1} of {len(self.runners)}")
             for c in history.get(s, []):
                 r.pipe.minute(c)
+                self.vols[s].minute(c)
                 if s == "NIFTY":
                     self.scorer.on_minute(c, r.pipe.signals())
             self.board.learn_usual(s, [c for c in history.get(s, []) if ist_date(c.start) < ist_date(self.now() or c.end + 86400)])
             r._seen = r.pipe.engines["5m"].candles[-1].end if r.pipe.engines["5m"].candles else 0
             self._sync(s)
+        self.order_test.learn_beta(history)
 
     def restore(self, now: float) -> None:
         trades = self.journal.trades(self.mode)
         self.desk.restore(trades, self.journal.load_open(self.mode), now)
         for t in trades:
             self.record.add(t.strategy, t.win, t.net)
+            if t.strategy == "day_trend":
+                self.day_trend.traded = date.fromisoformat(t.day)
+        for p in self.desk.open:
+            if p.idea.strategy == "day_trend":
+                self.day_trend.traded = ist_date(p.entry_ts)
         for strategy, day, r in self.journal.scores("paper" if self.mode == "live" else self.mode):
             self.scores.record(strategy, day, r, tell=False)
 
@@ -229,6 +244,7 @@ class Engine:
 
     def _minute(self, s: str, c: ClosedCandle) -> None:
         self._sync(s)
+        self.vols[s].minute(c)
         if s == "NIFTY":
             self.scorer.on_minute(c, self.runners[s].pipe.signals())
 
@@ -252,6 +268,7 @@ class Engine:
 
     def set_chain(self, chain, spot: float, now: float) -> None:
         self.chain_view = read_chain(chain, spot, now)
+        self.implied = market_vol(chain, spot, now)
 
     def _clock(self, now: float) -> None:
         for s, r in self.runners.items():
@@ -281,8 +298,11 @@ class Engine:
         n = self.runners["NIFTY"].pipe
         if not in_session(now) or self.board.nifty is None or now - self._last_tick.get("NIFTY", 0) > STALE:
             self.odds.drop()
+            self.order_test.drop()
             return
         self.board.refresh(now)
+        atrs = {s: self.runners[s].pipe.engines["5m"].atr for s in self.board.tapes}
+        self.order_test.look(now, self.board.nifty, self.board.rows, atrs)
         atr, up_down = n.engines["5m"].atr, self.board.index_leaning()
         trend = tuple(e.signal.trend if (e := n.engines[k]).signal else None for k in ("5m", "15m", "1h"))
         self.odds.read(gather(move5=self.board.nifty_move(now), atr5=atr, price=self.fut.price, vwap=self.fut.vwap, busy=self.board.index_busy(),
@@ -293,7 +313,7 @@ class Engine:
             if now - p.entry_ts < 120:
                 continue
             if i.strategy == "order_flow" and self.order_flow.faded(i.side, self.odds):
-                self.desk.request_exit("NIFTY", i.side, "the live odds turned", "order_flow")
+                self.desk.request_exit("NIFTY", i.side, "the orders turned round", "order_flow")
             elif i.strategy == "stock_block" and self.stock_block.faded(now, i.side, self.board.tapes[i.symbol]):
                 self.desk.request_exit(i.symbol, i.side, "momentum faded", "stock_block")
         # The first five minutes are left alone, so that the five-minute readings are complete.
@@ -301,13 +321,18 @@ class Engine:
             return
         new: list[Idea] = []
         e5 = n.engines["5m"]
+        if "day_trend" in self.cfg.strategies and e5.candles:
+            over = self.fut.price - self.fut.vwap if self.fut.price and self.fut.vwap else None
+            i = self.day_trend.look(now, self.board.nifty, atr, over, trend, n.levels.minutes, e5.candles[-1].end)
+            new += [i] if i else []
         if "order_flow" in self.cfg.strategies:
             i = self.order_flow.look(now, self.board.nifty, atr, self.board, self.odds, e5.swing_low, e5.swing_high)
             new += [i] if i else []
         if "stock_block" in self.cfg.strategies and self.cfg.trade_stocks:
-            new += self.stock_block.look(now, self.board, {s: self.runners[s].pipe.engines["5m"].atr for s in self.board.tapes}, self.odds.p)
+            new += self.stock_block.look(now, self.board, atrs, self.odds.p, self.order_test.push)
         for i in new:
-            self.scores.add(i)
+            if i.tags.get("first", True):
+                self.scores.add(i)
             self.desk.submit(i, now)
 
     def _live_check(self, w: Idea) -> tuple[bool, str]:
@@ -315,20 +340,28 @@ class Engine:
         bench = self.scores.benched(w.strategy)
         if bench:
             return False, bench
-        if w.strategy in LIVE:
+        if w.strategy in OWN_RULES:
             return True, ""
         if w.symbol == "NIFTY":
             p = self.odds.p if w.side > 0 else 1 - self.odds.p
-            if p < 0.55:
-                return False, f"live odds do not agree: {p:.0%} for this side"
-            atr = self.runners["NIFTY"].pipe.engines["5m"].atr or w.atr
-            if atr:
-                w.tags["p_win"] = reach_target(self.odds.p, int(w.side), atr, w.reward, w.risk)
+            if p < 0.5:
+                return False, f"live odds point the other way: {p:.0%} for this side"
+            w.tags.update(push=push_from(p, self.runners["NIFTY"].pipe.engines["5m"].atr or w.atr), lasts=3600.0)
             return True, ""
         row = next((r for r in self.board.rows if r.symbol == w.symbol), None)
         if row is None or w.side * row.score < 20:
             return False, "live orders do not agree with this stock trade"
+        w.tags.update(push=self.order_test.push(self.runners[w.symbol].pipe.engines["5m"].atr or w.atr), lasts=3600.0)
         return True, ""
+
+    def _forecast(self, symbol: str, now: float, until: float) -> float | None:
+        return self.vols[symbol].move(now, until, self.vix if symbol == "NIFTY" else None)
+
+    def _vol_view(self, now: float) -> dict:
+        """Is the option price asking for more movement than there is likely to be?"""
+        v, d = self.vols["NIFTY"], ist_date(now)
+        rest = v.move(now, hours_for(d).cash_close, self.vix) if in_session(now) else None
+        return dict(forecast=v.yearly(self.vix), implied=self.implied, rest=rest * self.board.nifty if rest and self.board.nifty else None)
 
     def _flow_view(self) -> dict:
         b = self.board
@@ -354,19 +387,24 @@ class Engine:
 
     def _event(self, kind: str, data: dict) -> None:
         now = self.now()
-        if not (kind == "skip" and str(data.get("why", "")).startswith("another trade")):  # counted, but too many to list
+        why = str(data.get("why", "")).split(":")[0]
+        again = data.get("strategy") == "day_trend" and kind in ("idea", "skip") and any(
+            e["kind"] == kind and e["strategy"] == "day_trend" and str(e["why"] or "").split(":")[0] == why and ist_date(e["ts"]) == ist_date(now) for e in self.events)
+        if not again and not (kind == "skip" and why.startswith("another trade")):  # counted, but too many to list
             self.events.appendleft({"ts": now, "kind": kind, **{k: data.get(k) for k in ("symbol", "side", "strategy", "why", "reason", "net", "contract")}})
         self.journal.event(kind, data, now)
         if kind == "close":
             self.journal.trade(self.mode, data)
             self.record.add(data["strategy"], data["net"] > 0, data["net"])
+        if kind == "open" and data["strategy"] == "day_trend":
+            self.day_trend.traded = ist_date(now)
         if kind in ("open", "close"):
             self.journal.save_open(self.mode, self.desk.open)
 
     # -- what the page shows --------------------------------------------------------------
     def gate(self) -> list:
         trades = [dict(net=t.net, day=t.day, paper_only=t.paper_only) for t in self.desk.trades]
-        return evaluate(trades, self.cfg.risk.capital, self.cfg.gate)
+        return evaluate(trades, self.cfg.risk.capital, self.cfg.gate, len(self.cfg.strategies))
 
     def timeframes(self, symbol: str) -> list[dict]:
         p = self.runners[symbol].pipe
@@ -433,7 +471,6 @@ class Engine:
             x[1] += t.win
             x[2] += t.net
         prices = {p.idea.symbol: d.last.get(p.idea.symbol, p.entry_spot) for p in d.open}
-        rv = realised_vol([c.close for c in n.engines["5m"].candles], 300)
         day = ist_date(now)
         return dict(
             loading=False, label=self.label, mode=self.mode, now=now, clock=to_ist(now).strftime("%d %b %Y, %H:%M:%S"),
@@ -445,7 +482,7 @@ class Engine:
                                                 concentration=b.concentration, sectors=b.sectors),
             stocks=[dict(symbol=s.member.symbol, name=s.member.name, sector=s.member.sector, weight=round(s.member.weight, 2), last=s.last,
                          change=s.change, below_high=100 * (s.last / s.high52 - 1) if s.high52 and s.last else None, conviction=round(c), trend=s.trend, vwap=s.vwap, build_up=s.build_up) for s, c in self.breadth.ranked()],
-            chain=asdict(self.chain_view) if self.chain_view else None, realised_vol=rv,
+            chain=asdict(self.chain_view) if self.chain_view else None,
             footprint=[dict(start=f.start, delta=f.delta, bought=f.bought, sold=f.sold, high=f.high, low=f.low,
                             cells=sorted(([p, *c] for p, c in f.cells.items()), reverse=True)) for f in list(self.flow.bars)[-6:]],
             big_trades=self.flow.big_trades(6),
@@ -453,7 +490,7 @@ class Engine:
                   for i in sorted(tuple(self.news.items.values()), key=lambda i: -i.seen)[:12]],
             flow=self._flow_view(), chance=dict(p=self.odds.p, table=self.odds.table(), score=self.odds.score(),
                                                 testing=self.odds.bet is not None),
-            scores=self.scores.table(),
+            scores=self.scores.table(), vol=self._vol_view(now), ordertest=self.order_test.view(),
             open=[{**d.describe(p, prices[p.idea.symbol], now), "odds": self._odds(p, now)} for p in d.open],
             waiting=[d._idea(w) for w in d.waiting], events=list(self.events)[:30],
             trades=[{k: getattr(t, k) for k in ("id", "symbol", "strategy", "side", "contract", "lots", "entry_ts", "exit_ts", "premium_in",

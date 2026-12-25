@@ -13,6 +13,7 @@ from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
+from ..context.volatility import years_left
 from ..market.clock import in_session, ist_date
 from ..market.model import ClosedCandle
 from ..trade.pricing import ModelOptions
@@ -75,10 +76,15 @@ class VixOptions(ModelOptions):
     weekly volatility averaged 0.92 of VIX, which is the default ratio.
     """
 
-    def __init__(self, vix: list[ClosedCandle], ratio: float = 0.92, **kw):
+    def __init__(self, vix: list[ClosedCandle], ratio: float = 0.92, clock: str = "calendar", **kw):
+        """clock: how options lose value. "trading" follows the market's movement, "even" is steady over each session, "calendar" never stops."""
         super().__init__(**kw)
+        self.clock = clock
         self._t = [c.end for c in vix]
         self._v = [c.close / 100 * ratio for c in vix]
+
+    def years(self, now: float, expiry: float) -> float:
+        return super().years(now, expiry) if self.clock == "calendar" else years_left(now, expiry, self.clock == "even")
 
     def vol(self, underlying: str, now: float) -> float:
         i = bisect_right(self._t, now) - 1  # only values already known at that moment

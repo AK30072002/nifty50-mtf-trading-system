@@ -46,7 +46,7 @@ def test_page_is_local_only(eng):
     c = TestClient(make_app(eng, 8050), base_url="http://127.0.0.1:8050")
     assert c.get("/").status_code == 200 and c.get("/app.js").status_code == 200
     v = c.get("/api/state").json()
-    assert v["mode"] == "demo" and len(v["stocks"]) == 50 and len(v["gate"]) == 5
+    assert v["mode"] == "demo" and len(v["stocks"]) == 50 and len(v["gate"]) == 6
     r = c.get("/api/symbol/M&M?tf=15m").json()
     assert len(r["timeframes"]) == 10
     assert c.get("/api/symbol/NOPE").status_code == 404
@@ -109,3 +109,23 @@ def test_recorded_ticks_replay_to_the_same_trades(tmp_path):
     b, _ = engine(now2)
     feed(b, now2, TickRecorder.read(tmp_path / "ticks" / "2026-12-28.jsonl.gz"))
     assert a.desk.trades and [(t.contract, t.net) for t in a.desk.trades] == [(t.contract, t.net) for t in b.desk.trades]
+
+
+def test_replay_command_runs_from_the_recording_to_the_summary(tmp_path, capsys):
+    from n50 import cli
+    from n50.store import CandleStore, TickRecorder
+
+    sim = SimMarket(date(2026, 12, 28), seed=3, nifty_days=12, stock_days=2)
+    store = CandleStore(tmp_path)
+    for s, c in sim.history().items():
+        store.save(s, c)
+    rec = TickRecorder(tmp_path)
+    for n, batch in enumerate(sim.ticks(60)):
+        for t in batch:
+            rec.add(t)
+        if n >= 389:
+            break
+    rec.close()
+    cli.replay(Settings(data_dir=tmp_path), type("A", (), dict(day="2026-12-28"))())
+    out = capsys.readouterr().out
+    assert "price updates replayed" in out and "after charges" in out

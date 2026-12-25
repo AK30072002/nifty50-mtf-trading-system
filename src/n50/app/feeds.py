@@ -30,24 +30,24 @@ class LiveOptions:
         self._model = ModelOptions()
         self.fallbacks = 0
 
-    def expiry(self, underlying: str, now: float):
+    def expiries(self, underlying: str, now: float) -> list:
+        """The next two for NIFTY, because the later one loses value more slowly. One for stocks."""
         d = ist_date(now)
         key = (underlying, d)
         if key not in self._exp:
             self._exp[key] = self.source.expiries(underlying)
         # Never the contract that expires today; for stocks also not the last day before, because they settle in shares.
         first = d + timedelta(days=1 if underlying == "NIFTY" else 2)
-        return next((e for e in self._exp[key] if e >= first), None)
+        return [e for e in self._exp[key] if e >= first][:2 if underlying == "NIFTY" else 1]
 
     def chain(self, underlying: str, spot: float, now: float) -> list[Contract]:
-        e = self.expiry(underlying, now)
-        if e is None:
-            return []
+        out: list[Contract] = []
         try:
-            return self._price(self.source.option_chain(underlying, e), spot)
+            for e in self.expiries(underlying, now):
+                out += self._price(self.source.option_chain(underlying, e), spot)
         except BrokerError as x:
             log.warning("option chain: %s", x)
-            return []
+        return out
 
     def _price(self, chain: list[Contract], spot: float) -> list[Contract]:
         return [c for c in chain if c.bid and c.ask]
@@ -161,9 +161,9 @@ class Feeds:
 
     def _chain(self) -> float:
         now, spot = time.time(), self.e.view.get("price")
-        ex = self.e.options.expiry("NIFTY", now) if spot else None
+        ex = self.e.options.expiries("NIFTY", now) if spot else None
         if ex:
-            chain = self.g.option_chain("NIFTY", ex)
+            chain = self.g.option_chain("NIFTY", ex[0])
             self.e.tell(lambda: self.e.set_chain(chain, spot, now))
         return 60.0
 

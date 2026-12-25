@@ -12,6 +12,7 @@ class Risk:
     max_risk_share: float = 0.10          # of capital, on one trade
     max_day_loss_share: float = 0.20
     max_losing_trades: int = 3
+    trial_day_share: float = 0.10         # of capital, that setups still on trial may lose in a day
     max_open: int = 1
     min_stop_atr: float = 1.0             # stops are never closer than this many 5-minute average ranges
     max_outlay_share: float = 0.90        # of capital, on premium
@@ -31,21 +32,21 @@ class Gate:
     min_days: int = 30
     min_profit_factor: float = 1.2
     max_drawdown_share: float = 0.25
+    min_skill: float = 0.95               # chance that the paper result is not luck
 
 
 @dataclass(slots=True)
 class Settings:
     mode: str = "paper"
     data_dir: Path = Path("data")
-    strategies: tuple[str, ...] = ("order_flow", "stock_block", "mtf", "failed_breakout", "value_area_break", "opening_range", "scalp",
+    strategies: tuple[str, ...] = ("day_trend", "order_flow", "stock_block", "mtf", "failed_breakout", "value_area_break", "opening_range", "scalp",
                                    "closing_auction")
     trade_stocks: bool = True
     min_ratio: float = 2.0
     breadth_need: float = 0.55
     model_iv: float = 0.14
     source: str = "auto"               # live data: upstox, groww, or auto (Upstox when its token is set)
-    odds_need: float = 0.58            # live odds needed for an order_flow trade
-    bench_after: int = 30              # live results before a losing setup is watched instead of traded
+    bench_after: int = 30              # live results that decide whether a new setup may keep trading
     port: int = 8050
     risk: Risk = field(default_factory=Risk)
     gate: Gate = field(default_factory=Gate)

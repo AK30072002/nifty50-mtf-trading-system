@@ -1,11 +1,10 @@
 # Settings for paper trading. Every number here can be changed and tested.
 
 source = "auto"            # live data: "upstox", "groww", or "auto" (Upstox when its token is set)
-odds_need = 0.58           # live odds needed for an order_flow trade
-bench_after = 30           # a setup that loses over this many live results is watched, not traded
+bench_after = 30           # a new setup is on trial for this many live results; if it lost, it is watched, not traded
 
 mode = "paper"
-strategies = ["order_flow", "stock_block", "mtf", "failed_breakout", "value_area_break", "opening_range", "scalp", "closing_auction"]
+strategies = ["day_trend", "order_flow", "stock_block", "mtf", "failed_breakout", "value_area_break", "opening_range", "scalp", "closing_auction"]
 trade_stocks = true        # options on the 50 stocks as well as NIFTY
 min_ratio = 2.0            # reward-to-risk before costs
 breadth_need = 0.55        # share of index weight that must agree with an index trade
@@ -16,6 +15,7 @@ capital = 20000.0          # paper money
 max_risk_share = 0.10      # up to 10% of capital on one trade
 max_day_loss_share = 0.20  # stop for the day after losing 20%
 max_losing_trades = 3
+trial_day_share = 0.10     # setups still on trial may lose at most this much of the capital in a day
 max_open = 1
 min_stop_atr = 1.0         # never place a stop closer than one 5-minute average range
 max_outlay_share = 0.90
@@ -31,6 +31,7 @@ min_trades = 50
 min_days = 30
 min_profit_factor = 1.2
 max_drawdown_share = 0.25
+min_skill = 0.95           # chance that the paper result is skill and not luck
 
 # Target size per strategy, in multiples of the stop. The defaults are 2.0, and 1.5 for scalps.
 # [rewards]

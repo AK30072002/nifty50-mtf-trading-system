@@ -23,7 +23,7 @@ button:hover{border-color:var(--dim)}
 main{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;padding:12px 20px 40px;max-width:1760px;margin:auto}
 section{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px;min-width:0}
 .chart{grid-column:span 9;display:flex;flex-direction:column}#plot{flex:1;min-height:400px;position:relative}#plot svg{position:absolute;inset:0;height:100%}.side{grid-column:span 3}.wide{grid-column:span 12}
-.orders{grid-column:span 8}.movers{grid-column:span 4}.third{grid-column:span 4}.foot{grid-column:span 8}.opt{grid-column:span 4}
+.orders{grid-column:span 8}.movers{grid-column:span 4}.third{grid-column:span 4}.half{grid-column:span 6}.foot{grid-column:span 8}.opt{grid-column:span 4}
 .results{grid-column:span 8}.gate{grid-column:span 4}
 .stocks{grid-column:span 8}.sectors{grid-column:span 4}
 .log,.news{grid-column:span 6}
@@ -86,3 +86,6 @@ dt{color:var(--dim)}dd{margin:0;text-align:right;white-space:nowrap}
 .stock.long{border-top-color:var(--up)}.stock.short{border-top-color:var(--down)}
 .stock h3{margin:0;font-size:14px;display:flex;justify-content:space-between;gap:8px}
 .vp{margin-top:10px}
+.word{font-size:20px;font-weight:650;letter-spacing:-.02em;margin-bottom:10px}
+.vb{display:grid;grid-template-columns:130px 1fr 52px;gap:10px;align-items:center;font-size:13px;padding:4px 0}
+.vb i{display:block;height:12px;border-radius:0 4px 4px 0;min-width:2px}.vb strong{text-align:right}

@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import sqrt
+from math import e, sqrt
+from statistics import NormalDist
 
 import numpy as np
 
@@ -58,6 +59,23 @@ def bootstrap_mean(x, draws: int = 5000, seed: int = 3) -> tuple[float, float, f
     m = a[rng.integers(0, len(a), size=(draws, len(a)))].mean(1)
     lo, hi = np.percentile(m, [2.5, 97.5])
     return float(a.mean()), float(lo), float(hi)
+
+
+def chance_real(results, tries: int = 1) -> float | None:
+    """Chance that the true average is above zero, after allowing for luck (deflated Sharpe ratio, Bailey and Lopez de Prado).
+
+    With several setups on trial, the best one looks good even when none of them works. `tries` is how many there were.
+    """
+    x = np.asarray(results, float)
+    n = len(x)
+    if n < 10 or x.std() == 0:
+        return None
+    s = float(x.mean() / x.std())
+    z = (x - x.mean()) / x.std()
+    skew, tails = float((z ** 3).mean()), float((z ** 4).mean())
+    q = NormalDist().inv_cdf
+    lucky = ((1 - 0.5772) * q(1 - 1 / tries) + 0.5772 * q(1 - 1 / (tries * e))) / sqrt(n) if tries > 1 else 0.0
+    return NormalDist().cdf((s - lucky) * sqrt(n - 1) / sqrt(max(1e-9, 1 - skew * s + (tails - 1) / 4 * s * s)))
 
 
 class TrackRecord:

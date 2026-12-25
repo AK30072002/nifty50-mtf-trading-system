@@ -5,7 +5,7 @@ from collections import deque
 from dataclasses import dataclass
 
 from ..market.clock import hours_for, ist_date
-from ..risk.probability import wilson
+from ..risk.probability import chance_real, wilson
 from ..signals.idea import Idea
 
 
@@ -21,8 +21,9 @@ class _Open:
 
 
 class Scoreboard:
-    def __init__(self, bench_after: int = 30):
-        self.bench_after = bench_after
+    def __init__(self, bench_after: int = 30, proven: tuple[str, ...] = ()):
+        """A proven setup has years of history behind it, so a short losing run alone does not bench it."""
+        self.bench_after, self.proven = bench_after, proven
         self.results: dict[str, deque] = {}      # strategy -> (day, R after costs)
         self._open: dict[tuple[str, str], _Open] = {}
         self._by_symbol: dict[str, set[tuple[str, str]]] = {}
@@ -60,17 +61,22 @@ class Scoreboard:
         if tell:
             self.on_result(strategy, day, r)
 
+    def count(self, strategy: str) -> int:
+        return len(self.results.get(strategy, ()))
+
     def benched(self, strategy: str) -> str | None:
         """A setup that loses over its latest live results is watched, not traded, until it recovers."""
         r = [x for _, x in self.results.get(strategy, ())][-self.bench_after:]
-        if len(r) >= self.bench_after and sum(r) <= 0:
-            return f"watch only: lost over its last {len(r)} live results"
-        return None
+        if len(r) < self.bench_after or sum(r) > 0:
+            return None
+        if strategy in self.proven and (chance_real(r) or 0.0) >= 0.2:
+            return None
+        return f"watch only: lost over its last {len(r)} live results"
 
     def table(self) -> list[dict]:
-        out = []
+        out, tries = [], max(1, len(self.results))
         for k, v in sorted(self.results.items()):
             r = [x for _, x in v]
             w = sum(x > 0 for x in r)
-            out.append(dict(name=k, n=len(r), wins=w, range=wilson(w, len(r)), avg=sum(r) / len(r), benched=self.benched(k) is not None))
+            out.append(dict(name=k, n=len(r), wins=w, range=wilson(w, len(r)), avg=sum(r) / len(r), real=chance_real(r, tries), benched=self.benched(k) is not None))
         return out
