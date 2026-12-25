@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NIFTY 50 desk</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header>
+  <div class="id"><h1>NIFTY 50 desk</h1><span id="label" class="tag"></span></div>
+  <div class="px"><strong id="price">–</strong><span id="chg"></span><span id="fut" class="dim"></span></div>
+  <div class="clock"><span id="clock"></span><span id="session" class="dim"></span></div>
+  <div class="acts"><button id="stop">Stop new trades</button><button id="close" class="danger">Close all trades</button></div>
+</header>
+<div id="banner" hidden></div>
+<div id="approval" role="alertdialog" aria-labelledby="ap-title" hidden></div>
+<main>
+  <section class="chart">
+    <div class="bar">
+      <select id="symbol" aria-label="Symbol"></select>
+      <div id="tfs" class="seg" role="group" aria-label="Timeframe"></div>
+    </div>
+    <div id="plot"></div>
+    <div id="legend" class="legend"></div>
+  </section>
+  <section class="side">
+    <h2>Open trade</h2><div id="open"></div>
+    <h2>Confirmation steps</h2><div id="ladder"></div>
+    <h2>Waiting for entry</h2><div id="waiting"></div>
+  </section>
+  <section class="wide">
+    <h2>Every timeframe <span class="dim" id="tfsym"></span></h2>
+    <div class="scroll"><table id="tf"></table></div>
+    <p class="note">Signal, entry, stop and target use closed candles only. The running candle is shown for information and never opens a trade.</p>
+  </section>
+  <section class="foot"><h2>Footprint <span class="dim" id="quality"></span></h2><div id="footprint"></div></section>
+  <section class="opt"><h2>Option chain</h2><div id="chain"></div></section>
+  <section class="results">
+    <h2>Results after charges</h2><div id="tiles" class="tiles"></div><div id="equity"></div><div class="scroll"><table id="per"></table></div>
+  </section>
+  <section class="gate"><h2>Needed before live orders unlock</h2><div id="gate"></div></section>
+  <section class="stocks"><h2>50 stocks</h2><div id="breadth"></div><div class="scroll tall"><table id="stocks"></table></div></section>
+  <section class="sectors"><h2>Sectors since open</h2><div id="sectors"></div></section>
+  <section class="wide"><h2>Closed trades</h2><div class="scroll tall"><table id="trades"></table></div></section>
+  <section class="log"><h2>What happened</h2><div id="events" class="scroll tall"></div></section>
+  <section class="news"><h2>News</h2><div id="news" class="scroll tall"></div><h2>Connections</h2><div id="status"></div></section>
+</main>
+<div id="tip" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>

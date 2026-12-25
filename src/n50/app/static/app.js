@@ -1,0 +1,190 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const TFS = ["1m", "3m", "5m", "10m", "15m", "30m", "1h", "4h", "1D", "1W"];
+let sym = "NIFTY", tf = "5m", busy = false, sig = [];
+
+// All text goes in as text, never as HTML, because news headlines come from outside.
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) k === "class" ? e.className = v : k.startsWith("on") ? e.addEventListener(k.slice(2), v) : k === "style" ? e.style.cssText = v : e.setAttribute(k, v);
+  for (const k of kids.flat(3)) if (k !== null && k !== undefined && k !== false) e.append(k.nodeType ? k : String(k));
+  return e;
+}
+function s(tag, attrs, ...kids) {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs || {})) k.startsWith("on") ? e.addEventListener(k.slice(2), v) : e.setAttribute(k, v);
+  e.append(...kids);
+  return e;
+}
+const put = (id, ...k) => $(id).replaceChildren(...k.flat(3).filter(Boolean));
+const nf = d => new Intl.NumberFormat("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
+const N0 = nf(0), N1 = nf(1), N2 = nf(2);
+const num = (x, f = N2) => x === null || x === undefined ? "–" : f.format(x);
+const rs = x => (x < 0 ? "−₹" : "₹") + N0.format(Math.abs(x));
+const pct = (x, d = 0) => x === null || x === undefined ? "–" : (100 * x).toFixed(d) + "%";
+const sgn = (x, d = 2) => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(d);
+const cls = x => x > 0 ? "up" : x < 0 ? "down" : "dim";
+const T = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false });
+const D = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
+const at = t => T.format(new Date(t * 1000)), day = t => D.format(new Date(t * 1000));
+const NAMES = { mtf: "Multi-timeframe", failed_breakout: "Failed breakout", value_area_break: "Value-area break", opening_range: "Opening range", scalp: "Scalp", closing_auction: "Closing auction" };
+const nm = k => NAMES[k] || k;
+const sidePill = x => x ? h("span", { class: "pill " + (x === "LONG" ? "up" : "down") }, x === "LONG" ? "▲ Long" : "▼ Short") : null;
+const trend = t => t === "up" ? h("span", { class: "up" }, "▲ Up") : t === "down" ? h("span", { class: "down" }, "▼ Down") : h("span", { class: "dim" }, "Sideways");
+const table = (heads, rows) => [h("thead", {}, h("tr", {}, heads.map(([t, n]) => h("th", { class: n ? "n" : "" }, t)))), h("tbody", {}, rows)];
+const post = p => fetch(p, { method: "POST", headers: { "x-n50": "1" } });
+const none = t => h("p", { class: "empty" }, t);
+
+function tip(ev, text) { const t = $("tip"); t.textContent = text; t.hidden = false; const w = t.offsetWidth; t.style.left = Math.min(ev.clientX + 14, innerWidth - w - 8) + "px"; t.style.top = ev.clientY + 14 + "px"; }
+const untip = () => { $("tip").hidden = true; };
+
+function drawChart(c, row) {
+  const W = $("plot").clientWidth || 900, all = c.running ? [...c.closed, c.running] : c.closed, rows = all.slice(W < 600 ? -45 : -90);
+  if (rows.length < 2) return put("plot", none("Not enough candles yet."));
+  const H = Math.max(400, $("plot").clientHeight), R = 104, B = 24, n = rows.length, cw = (W - R) / n;
+  const lines = [];
+  if (row && row.side && row.status === "confirmed") lines.push([row.entry[0], "Entry", "var(--ink)", ""], [row.stop, "Stop", "var(--down)", ""], [row.target, "Target", "var(--up)", ""]);
+  const L = { prev_high: "Prev. day high", prev_low: "Prev. day low", or_high: "Opening high", or_low: "Opening low", va_high: "Value area high", va_low: "Value area low" };
+  let lo = Math.min(...rows.map(r => r[3])), hi = Math.max(...rows.map(r => r[2]));
+  const span = hi - lo;
+  for (const l of lines) if (l[0] > lo - span * .6 && l[0] < hi + span * .6) { lo = Math.min(lo, l[0]); hi = Math.max(hi, l[0]); }
+  if (tf !== "1D" && tf !== "1W") for (const [k, v] of Object.entries(c.levels)) if (v > lo && v < hi) lines.push([v, L[k], "var(--dim)", "2 4"]);
+  const pad = (hi - lo) * .04 || 1; lo -= pad; hi += pad;
+  const y = v => 8 + (hi - v) / (hi - lo) * (H - B - 8), x = i => i * cw + cw / 2;
+  const g = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${c.symbol} ${c.tf} candles` });
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000].find(k => (hi - lo) / k <= 7) || 5000;
+  const used = [];
+  for (let v = Math.ceil(lo / step) * step; v < hi; v += step) g.append(s("line", { x1: 0, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--grid)" }));
+  const every = Math.ceil(n / Math.min(9, (W - R) / 60));
+  rows.forEach((r, i) => { if (i % every === 0) g.append(s("text", { x: x(i), y: H - 6, "text-anchor": "middle" }, tf === "1D" || tf === "1W" || tf === "4h" || tf === "1h" ? day(r[0]) : at(r[0]))); });
+  rows.forEach((r, i) => {
+    const [, o, a, b, cl] = r, run = c.running && i === n - 1, col = cl >= o ? "var(--up)" : "var(--down)", bw = Math.max(1.5, cw - 2);
+    g.append(s("line", { x1: x(i), x2: x(i), y1: y(a), y2: y(b), stroke: col, "stroke-width": 1 }));
+    g.append(s("rect", { x: x(i) - bw / 2, width: bw, y: y(Math.max(o, cl)), height: Math.max(1, Math.abs(y(o) - y(cl))), fill: run ? "var(--panel)" : col, stroke: run ? col : "none", "stroke-dasharray": run ? "3 2" : "none" }));
+  });
+  for (const [v, t, col, dash] of lines) {
+    if (v < lo || v > hi) continue;
+    g.append(s("line", { x1: 0, x2: W - R, y1: y(v), y2: y(v), stroke: col, "stroke-width": dash ? 1 : 1.5, "stroke-dasharray": dash || "none" }));
+    if (!used.some(u => Math.abs(u - y(v)) < 13)) { used.push(y(v)); g.append(s("text", { x: W - R + 6, y: y(v) + 4 }, `${t}`)); }
+  }
+  for (let v = Math.ceil(lo / step) * step; v < hi; v += step) if (!used.some(u => Math.abs(u - y(v)) < 13)) g.append(s("text", { x: W - R + 6, y: y(v) + 4 }, N0.format(v)));
+  const cross = s("line", { y1: 0, y2: H - B, stroke: "var(--dim)", "stroke-width": 1, visibility: "hidden" });
+  g.append(cross, s("rect", {
+    x: 0, y: 0, width: W - R, height: H - B, fill: "transparent",
+    onmousemove: ev => {
+      const b = g.getBoundingClientRect(), i = Math.max(0, Math.min(n - 1, Math.floor((ev.clientX - b.left) * W / b.width / cw))), r = rows[i];
+      cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+      tip(ev, `${day(r[0])} ${at(r[0])}${c.running && i === n - 1 ? "  (running)" : ""}\nOpen  ${N2.format(r[1])}\nHigh  ${N2.format(r[2])}\nLow   ${N2.format(r[3])}\nClose ${N2.format(r[4])}`);
+    }, onmouseleave: () => { untip(); cross.setAttribute("visibility", "hidden"); }
+  }));
+  if (!$("tip").hidden && $("plot").matches(":hover")) return; // do not redraw under the pointer
+  put("plot", g);
+  put("legend", h("span", {}, h("i", { style: "border-color:var(--up)" }), "Up candle"), h("span", {}, h("i", { style: "border-color:var(--down)" }), "Down candle"), c.running && h("span", {}, "Dashed outline: running candle, not closed yet"));
+}
+
+function drawTimeframes(rows) {
+  sig = rows;
+  $("tfsym").textContent = sym;
+  put("tf", table([["Timeframe"], ["Trend"], ["Signal"], ["Entry", 1], ["Stop", 1], ["Target", 1], ["Hit rate", 1], ["Running candle"], ["Why"]], rows.map(r => {
+    const on = r.status === "confirmed", mid = r.entry && (Math.abs(r.entry[0] - r.entry[1]) < .01 ? num(r.entry[0], N1) : `${num(r.entry[0], N1)}–${num(r.entry[1], N1)}`);
+    return h("tr", {},
+      h("td", {}, h("strong", {}, r.tf)), h("td", {}, r.trend ? trend(r.trend) : "–"),
+      h("td", {}, on ? sidePill(r.side) : h("span", { class: "dim" }, r.status === "none" ? "No setup" : r.status[0].toUpperCase() + r.status.slice(1))),
+      h("td", { class: "n" }, on ? mid : "–"), h("td", { class: "n" }, on ? num(r.stop, N1) : "–"), h("td", { class: "n" }, on ? num(r.target, N1) : "–"),
+      h("td", { class: "n" }, r.rate === null ? h("span", { class: "dim" }, r.n ? `${r.n} so far` : "–") : `${pct(r.rate)} of ${r.n}`),
+      h("td", {}, r.running ? [r.running.side ? h("span", {}, "Forming ", sidePill(r.running.side), " ") : null, h("span", { class: "dim" }, tf === "1D" ? "" : `closes ${r.tf === "1W" || r.tf === "1D" ? day(r.running.ends) : at(r.running.ends)}`)] : "–"),
+      h("td", { class: "why" }, r.reasons.slice(0, 3).join("; ") || "–"));
+  })));
+}
+
+const kv = (...p) => h("dl", {}, p.filter(Boolean).map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
+function tradeCard(p) {
+  return h("div", { class: "card" }, h("h3", {}, h("span", {}, p.contract), h("span", { class: cls(p.net) }, rs(p.net))),
+    kv(["Why", nm(p.strategy)], ["Direction", sidePill(p.side)], ["Lots", `${p.lots} (${p.qty} units)`], ["Premium", `${num(p.premium_in)} → ${num(p.premium_now)}`],
+      ["Stop / target", `${num(p.stop, N1)} / ${num(p.target, N1)}`], ["Price now", num(p.spot, N1)], ["Planned loss at stop", rs(p.planned_loss)], ["Out by", at(p.exit_by)],
+      p.odds && ["By chance alone: target / stop", `${pct(p.odds.target)} / ${pct(p.odds.stop)}`]));
+}
+
+function drawFootprint(v) {
+  $("quality").textContent = `NIFTY futures, 3 minutes, ${v.quality}`;
+  if (!v.footprint.length) return put("footprint", none("Waiting for futures trades."));
+  const mx = Math.max(1, ...v.footprint.flatMap(b => b.cells.flatMap(c => [c[1], c[2]])));
+  const cell = (q, col) => h("td", { style: `background:color-mix(in srgb, var(${col}) ${Math.round(70 * q / mx)}%, transparent)` }, q ? N0.format(q) : "");
+  put("footprint", h("div", { class: "fp" }, v.footprint.slice(-5).map(b => h("div", {}, h("h3", {}, at(b.start), " ", h("span", { class: cls(b.delta) }, "net " + (b.delta > 0 ? "+" : "−") + N0.format(Math.abs(b.delta)))),
+    h("table", {}, h("tbody", {}, b.cells.slice(0, 16).map(c => h("tr", {}, cell(c[1], "--down"), h("td", {}, N0.format(c[0])), cell(c[2], "--up")))))))),
+    h("p", { class: "note" }, "Left: sold at the bid. Middle: price. Right: bought at the ask. ", v.big_trades.length ? "Largest single trades: " + v.big_trades.slice(0, 3).map(t => `${t.side === "buy" ? "bought" : "sold"} ${N0.format(t.qty)} at ${N1.format(t.price)} (${at(t.at)})`).join(", ") + "." : ""));
+}
+
+function drawEquity(e) {
+  if (e.length < 2) return put("equity", none("The capital line appears after the first closed trade."));
+  const W = $("equity").clientWidth || 700, H = 130, R = 60, lo = Math.min(0, ...e), hi = Math.max(0, ...e), y = v => 8 + (hi - v) / (hi - lo || 1) * (H - 16), x = i => i / (e.length - 1) * (W - R);
+  const g = s("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": "Total profit or loss after each trade" });
+  const dot = s("circle", { r: 4, fill: "var(--up)", stroke: "var(--panel)", "stroke-width": 2, cx: x(e.length - 1), cy: y(e.at(-1)) });
+  g.append(s("line", { x1: 0, x2: W - R, y1: y(0), y2: y(0), stroke: "var(--line)" }), s("polyline", { points: e.map((v, i) => `${x(i)},${y(v)}`).join(" "), fill: "none", stroke: "var(--up)", "stroke-width": 2, "stroke-linejoin": "round" }), dot,
+    s("text", { x: W - R + 8, y: y(e.at(-1)) + 4 }, rs(e.at(-1))));
+  if (Math.abs(y(0) - y(e.at(-1))) > 14) g.append(s("text", { x: W - R + 8, y: y(0) + 4 }, "₹0"));
+  g.append(s("rect", { width: W - R, height: H, fill: "transparent", onmousemove: ev => { const b = g.getBoundingClientRect(), i = Math.max(0, Math.min(e.length - 1, Math.round((ev.clientX - b.left) / b.width * W / (W - R) * (e.length - 1)))); dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(e[i])); tip(ev, `After trade ${i}: ${rs(e[i])}`); }, onmouseleave: untip }));
+  put("equity", g);
+}
+
+function draw(v) {
+  if (v.loading) { $("label").textContent = v.label || "Loading"; return; }
+  $("label").textContent = v.label; $("clock").textContent = v.clock; $("session").textContent = { open: "Market open", closed: "Market closed", holiday: "Holiday" }[v.session];
+  $("price").textContent = num(v.price);
+  if (v.price && v.prev_close) { const d = v.price - v.prev_close; $("chg").textContent = `${d > 0 ? "▲" : "▼"} ${sgn(d)} (${sgn(100 * d / v.prev_close)}%)`; $("chg").className = cls(d); }
+  $("fut").textContent = v.future ? `Future ${num(v.future, N1)}` : "";
+  $("banner").hidden = !v.halted; $("banner").textContent = v.halted ? `No new trades: ${v.halted}.` : "";
+  $("stop").textContent = v.halted === "stopped by you" ? "Allow new trades" : "Stop new trades"; $("stop").dataset.on = v.halted === "stopped by you" ? "1" : "";
+  if ($("symbol").options.length < 2 && v.stocks.length) { put("symbol", ["NIFTY", ...v.stocks.map(x => x.symbol).sort()].map(x => h("option", { value: x }, x))); $("symbol").value = sym; }
+
+  put("open", v.open.length ? v.open.map(tradeCard) : none("No open trade."));
+  put("ladder", v.ladder.length ? v.ladder.map(p => h("div", { class: "card" }, h("h3", {}, h("span", {}, `${p.setup} setup`), sidePill(p.side)), h("ol", { class: "steps" }, p.log.map(l => h("li", {}, l))),
+    h("p", { class: "note" }, `${p.stage === "setup" ? "Waiting for the 15-minute candle to confirm" : "Waiting for a 5-minute entry"} until ${at(p.deadline)}`))) : none("No 1-hour or 30-minute setup in progress."));
+  put("waiting", v.waiting.length ? v.waiting.map(w => h("div", { class: "card" }, h("h3", {}, h("span", {}, `${w.symbol}, ${nm(w.strategy).toLowerCase()}`), sidePill(w.side)), kv(["Entry", num(w.entry, N1)], ["Stop", num(w.stop, N1)], ["Target", num(w.target, N1)]))) : none("Nothing waiting."));
+
+  drawFootprint(v);
+  const c = v.chain;
+  put("chain", c ? kv(["Put/call ratio", num(c.pcr)], ["Most call interest above", num(c.call_wall, N0)], ["Most put interest below", num(c.put_wall, N0)], ["Expected volatility", pct(c.atm_iv, 1)], ["Actual volatility lately", pct(v.realised_vol, 1)],
+    ["Expected move to expiry", c.expected_move ? "±" + num(c.expected_move, N0) : "–"], ["Dealer gamma (estimate)", c.gamma_exposure === null ? "–" : `${sgn(c.gamma_exposure / 1e7, 0)} crore per 1%`], ["Quotes that do not add up", c.parity_flags.length ? c.parity_flags.map(k => N0.format(k)).join(", ") : "none"]) : none("Waiting for the option chain."));
+
+  const st = v.stats;
+  put("tiles", [["Net result", h("span", { class: cls(st.net), style: "font-size:inherit" }, rs(st.net))], ["Capital", rs(st.cash)], ["Won", st.trades ? `${pct(st.wins / st.trades)}` : "–"], ["Trades", st.trades], ["Charges paid", rs(st.costs)]].map(([t, x]) => h("div", {}, h("b", {}, x), h("span", {}, t === "Won" && st.trades ? `Won (true rate likely ${pct(st.range[0])} to ${pct(st.range[1])})` : t))));
+  drawEquity(v.equity);
+  put("per", st.per.length ? table([["Strategy"], ["Trades", 1], ["Won", 1], ["Net", 1]], st.per.map(p => h("tr", {}, h("td", {}, nm(p.name), p.name === "closing_auction" && h("span", { class: "dim" }, " (paper only)")), h("td", { class: "n" }, p.n), h("td", { class: "n" }, pct(p.wins / p.n)), h("td", { class: "n " + cls(p.net) }, rs(p.net))))) : []);
+  put("gate", v.gate.map(g => h("div", { class: "check" }, h("span", { class: g.passed ? "good" : "dim" }, g.passed ? "✓" : "○"), h("span", {}, g.name, h("small", {}, `needs ${g.need}`)), h("strong", {}, g.have))), h("p", { class: "note" }, "Counts paper trades only. Real orders cannot be sent until every line passes and you turn them on in .env."));
+
+  const b = v.breadth;
+  put("breadth", b ? [h("div", { class: "split" }, h("div", { style: `flex:${b.up};background:var(--up)` }), h("div", { style: `flex:${Math.max(0, 1 - b.up - b.down)};background:var(--track)` }), h("div", { style: `flex:${b.down};background:var(--down)` })),
+    h("p", { class: "note", style: "margin:0 0 10px" }, `▲ ${pct(b.up)} of index weight pushing up, ▼ ${pct(b.down)} pushing down. ${b.advancers} stocks up and ${b.decliners} down since the open. The five largest movers supply ${pct(b.concentration)} of the move.`)] : none("Waiting for stock prices."));
+  put("stocks", table([["Stock"], ["Weight", 1], ["Price", 1], ["Change", 1], ["From 52-week high", 1], ["Strength", 1], ["15m trend"], ["Futures interest"]], v.stocks.map(x => h("tr", {}, h("td", {}, h("strong", {}, x.symbol), " ", h("span", { class: "dim" }, x.sector)), h("td", { class: "n" }, x.weight.toFixed(2) + "%"),
+    h("td", { class: "n" }, num(x.last)), h("td", { class: "n " + cls(x.change) }, x.change === null ? "–" : sgn(x.change) + "%"), h("td", { class: "n" }, x.below_high === null ? "–" : sgn(x.below_high, 1) + "%"), h("td", { class: "n" }, x.conviction), h("td", {}, trend(x.trend)), h("td", { class: "dim" }, x.build_up || "–")))));
+  if (b) { const m = Math.max(.2, ...b.sectors.map(x => Math.abs(x[1]))); put("sectors", b.sectors.map(([k, x]) => h("div", { class: "hb" }, h("span", {}, k), h("div", { class: "t" }, h("i", { style: `${x >= 0 ? "left:50%;border-radius:0 4px 4px 0" : "right:50%;border-radius:4px 0 0 4px"};width:${50 * Math.abs(x) / m}%;background:var(${x >= 0 ? "--up" : "--down"})` })), h("span", {}, sgn(x) + "%")))); }
+
+  put("trades", v.trades.length ? table([["When"], ["Contract"], ["Strategy"], ["Lots", 1], ["Premium", 1], ["Closed by"], ["Charges", 1], ["Net", 1]], v.trades.map(t => h("tr", {}, h("td", {}, `${day(t.entry_ts)} ${at(t.entry_ts)}–${at(t.exit_ts)}`), h("td", {}, t.contract), h("td", {}, nm(t.strategy)), h("td", { class: "n" }, t.lots), h("td", { class: "n" }, `${num(t.premium_in)} → ${num(t.premium_out)}`), h("td", {}, t.reason), h("td", { class: "n" }, rs(t.costs)), h("td", { class: "n " + cls(t.net) }, rs(t.net))))) : [h("tbody", {}, h("tr", {}, h("td", { class: "dim" }, "No closed trades yet.")))]);
+  const word = { idea: "Setup found", skip: "Not taken", open: "Opened", close: "Closed", error: "Error", alert: "Alert" };
+  put("events", v.events.map(e => h("div", { class: "ev" }, h("span", { class: "dim" }, at(e.ts)), h("span", {}, h("strong", {}, word[e.kind] || e.kind), ` ${e.contract || e.symbol || ""}${e.side && !e.contract ? (e.side === "LONG" ? " long" : " short") : ""}${e.strategy ? ", " + nm(e.strategy).toLowerCase() : ""}`, e.why || e.reason ? h("span", { class: "dim" }, `: ${e.why || e.reason}`) : "", e.net !== null && e.net !== undefined && e.kind === "close" ? h("span", { class: cls(e.net) }, ` ${rs(e.net)}`) : ""))));
+  put("news", v.news.length ? v.news.map(n => h("div", { class: "ev" }, h("span", { class: "dim" }, at(n.seen)), h("span", {}, n.title, h("span", { class: "dim" }, ` ${n.symbols.join(", ")}, ${n.source}, score ${sgn(n.score)}`)))) : none("No news matched the 50 stocks or the index."));
+  put("status", Object.entries(v.status).map(([k, x]) => h("div", { class: "ev", style: "grid-template-columns:140px 1fr" }, h("span", { class: "dim" }, k), h("span", {}, x))));
+
+  const a = v.approval; $("approval").hidden = !a;
+  if (a) put("approval", h("h2", { id: "ap-title" }, "Send this real order?"), kv(["Buy", a.contract], ["Quantity", `${a.qty} units`], ["Limit price", num(a.premium_in)], ["Cost", rs(a.premium_in * a.qty)], ["Loss at stop", rs(a.planned_loss)], ["Answer within", Math.max(0, Math.round(a.until - Date.now() / 1000)) + " s"]),
+    h("div", { class: "acts" }, h("button", { onclick: () => post(`/api/approve/${a.id}?yes=true`) }, "Send order"), h("button", { onclick: () => post(`/api/approve/${a.id}?yes=false`) }, "Skip")));
+}
+
+async function loop() {
+  if (busy || document.hidden) return;
+  busy = true;
+  try {
+    const v = await (await fetch("/api/state")).json();
+    draw(v);
+    if (!v.loading) { const r = await (await fetch(`/api/symbol/${encodeURIComponent(sym)}?tf=${tf}`)).json(); if (r.chart) { drawTimeframes(r.timeframes); drawChart(r.chart, r.timeframes.find(x => x.tf === tf)); } }
+  } catch (e) { $("banner").hidden = false; $("banner").textContent = "The dashboard lost contact with the program. Check the terminal window."; console.error(e); }
+  busy = false;
+}
+const tabs = () => put("tfs", TFS.map(t => h("button", { "aria-pressed": t === tf, onclick: () => { tf = t; tabs(); loop(); } }, t)));
+tabs();
+put("symbol", h("option", { value: "NIFTY" }, "NIFTY"));
+$("symbol").onchange = e => { sym = e.target.value; loop(); };
+$("stop").onclick = () => post($("stop").dataset.on ? "/api/resume" : "/api/stop").then(loop);
+$("close").onclick = () => { if (confirm("Close every open trade now?")) post("/api/close-all").then(loop); };
+setInterval(loop, 1000); loop();
