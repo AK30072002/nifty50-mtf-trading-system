@@ -37,11 +37,15 @@ class Gate:
 class Settings:
     mode: str = "paper"
     data_dir: Path = Path("data")
-    strategies: tuple[str, ...] = ("mtf", "failed_breakout", "value_area_break", "opening_range", "scalp", "closing_auction")
+    strategies: tuple[str, ...] = ("order_flow", "stock_block", "mtf", "failed_breakout", "value_area_break", "opening_range", "scalp",
+                                   "closing_auction")
     trade_stocks: bool = True
     min_ratio: float = 2.0
     breadth_need: float = 0.55
     model_iv: float = 0.14
+    source: str = "auto"               # live data: upstox, groww, or auto (Upstox when its token is set)
+    odds_need: float = 0.58            # live odds needed for an order_flow trade
+    bench_after: int = 30              # live results before a losing setup is watched instead of traded
     port: int = 8050
     risk: Risk = field(default_factory=Risk)
     gate: Gate = field(default_factory=Gate)

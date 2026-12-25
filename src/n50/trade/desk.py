@@ -16,6 +16,7 @@ from ..market.clock import hours_for, ist_date, to_ist
 from ..market.model import Side
 from ..risk.costs import OPTIONS, round_trip
 from ..signals.idea import Idea
+from ..signals.live import LIVE
 from .pricing import OptionSource
 
 
@@ -76,11 +77,13 @@ def _clock(ts: float) -> str:
 class Desk:
     def __init__(self, cfg: Settings, options: OptionSource, *,
                  breadth=None, news=None, final_check: Callable[[str, Side], bool] | None = None,
-                 on_event: Callable[[str, dict], None] | None = None, broker=None, record=None):
+                 on_event: Callable[[str, dict], None] | None = None, broker=None, record=None,
+                 live_check: Callable[[Idea], tuple[bool, str]] | None = None):
         self.cfg, self.options = cfg, options
         self.breadth, self.news, self.final_check = breadth, news, final_check
         self.emit = on_event or (lambda kind, data: None)
         self.broker = broker          # None means paper
+        self.live_check = live_check  # live volume and odds; absent in backtests
         self.record = record          # paper results per strategy; real money needs them to be positive
         self.cash = cfg.risk.capital
         self.waiting: list[Idea] = []
@@ -112,7 +115,7 @@ class Desk:
 
     def rank(self, i: Idea) -> float:
         """Which setup to take when several appear together."""
-        score = 30.0 * (i.strategy == "mtf") + 20.0 * (i.symbol == "NIFTY") + i.ratio
+        score = {"order_flow": 40.0, "mtf": 30.0, "stock_block": 25.0}.get(i.strategy, 0.0) + 20.0 * (i.symbol == "NIFTY") + i.ratio
         if self.breadth is not None and i.symbol != "NIFTY":
             score += i.side * (self.breadth.conviction(i.symbol) - 50)
         return score
@@ -210,7 +213,7 @@ class Desk:
         if not w.paper_only:
             if _clock(now) >= r.last_entry:
                 return "too late in the day"
-            if w.strategy != "mtf" and r.quiet_from <= _clock(now) < r.quiet_to:
+            if w.strategy not in ("mtf", *LIVE) and r.quiet_from <= _clock(now) < r.quiet_to:
                 return "low-volume hour"
             if self.broker is not None and self.record is not None:
                 v = self.record.value(w.strategy)
@@ -222,7 +225,11 @@ class Desk:
                 return "three losing trades today"
         if len(self.open) >= r.max_open:
             return "another trade is open"
-        if self.breadth is not None:
+        if self.live_check is not None and not w.paper_only:
+            ok, why = self.live_check(w)
+            if not ok:
+                return why
+        if self.breadth is not None and w.strategy not in LIVE:
             ok, why = self.breadth.allows(w.side) if w.symbol == "NIFTY" else self.breadth.allows_stock(w.symbol, w.side)
             if not ok:
                 return f"{'50 stocks disagree' if w.symbol == 'NIFTY' else 'stock and market disagree'}: {why}"
@@ -236,6 +243,15 @@ class Desk:
         b = black_scholes(stop, c.strike, t, 0.06, iv, c.call).price
         out = max(0.05, premium - max(0.0, a - b) - 2 * self.cfg.risk.slippage_points)
         return (premium - out) * c.lot + round_trip(premium, out, c.lot, OPTIONS)
+
+    def gain_at_target(self, c: Contract, spot: float, target: float, premium: float, now: float) -> float:
+        """Rupees made on one lot, after charges, if the underlying reaches the target half an hour from now."""
+        t = max((c.expiry - now) / YEAR, 1e-6)
+        iv = c.iv or 0.15
+        a = black_scholes(spot, c.strike, t, 0.06, iv, c.call).price
+        b = black_scholes(target, c.strike, max(t - 1800 / YEAR, 1e-6), 0.06, iv, c.call).price
+        out = max(0.05, premium + b - a - 2 * self.cfg.risk.slippage_points)
+        return (out - premium) * c.lot - round_trip(premium, out, c.lot, OPTIONS)
 
     def _enter(self, w: Idea, spot: float, now: float) -> Position | None:
         r = self.cfg.risk
@@ -259,6 +275,13 @@ class Desk:
         if lots < 1:
             self._skip(w, f"one lot is too big: it risks ₹{loss:,.0f} and the limit is ₹{allowed:,.0f}", now)
             return None
+        chance = w.tags.get("p_win")
+        if chance is not None:
+            value = chance * self.gain_at_target(c, spot, w.target, premium, now) - (1 - chance) * loss
+            if value <= 0:
+                self._skip(w, f"not worth it: average value is ₹{value:,.0f} a lot after charges", now)
+                return None
+            w.tags["value"] = round(value * lots)
         need = w.tags.get("min_reward_over_cost")
         if need:
             cost_points = round_trip(premium, premium, c.lot, OPTIONS) / c.lot + 2 * r.slippage_points + (ask - bid)
@@ -358,4 +381,4 @@ class Desk:
         return dict(id=p.id, **self._idea(p.idea), contract=p.contract.symbol, lots=p.lots, qty=p.qty,
                     premium_in=round(p.premium_in, 2), premium_now=round(bid, 2), entry_spot=round(p.entry_spot, 2),
                     spot=round(spot, 2), entry_ts=p.entry_ts, planned_loss=round(p.planned_loss), net=round(open_net),
-                    exit_by=p.exit_by, paper_only=p.idea.paper_only)
+                    exit_by=p.exit_by, paper_only=p.idea.paper_only, chance=p.idea.tags.get("p_win"), value=p.idea.tags.get("value"))

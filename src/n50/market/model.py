@@ -51,6 +51,10 @@ class Tick:
     ask: float | None = None
     oi: float | None = None
     recv_ts: float | None = None  # when this machine saw it
+    vwap: float | None = None       # the exchange's average traded price for the day
+    buy_orders: float | None = None   # quantity waiting to buy across the whole book
+    sell_orders: float | None = None
+    prev_close: float | None = None
 
 
 @dataclass(frozen=True, slots=True)

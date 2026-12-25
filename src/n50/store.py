@@ -82,6 +82,7 @@ class Journal:
                 PRAGMA journal_mode=WAL;
                 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, ts REAL, kind TEXT, data TEXT);
                 CREATE TABLE IF NOT EXISTS trades(id INTEGER PRIMARY KEY, mode TEXT, data TEXT);
+                CREATE TABLE IF NOT EXISTS scores(id INTEGER PRIMARY KEY, mode TEXT, strategy TEXT, day TEXT, r REAL);
                 CREATE TABLE IF NOT EXISTS open_positions(id INTEGER PRIMARY KEY, mode TEXT, data TEXT);
             """)
             self._db.commit()
@@ -97,6 +98,13 @@ class Journal:
         with self._lock:
             rows = self._db.execute("SELECT data FROM trades WHERE mode=? ORDER BY id", (mode,)).fetchall()
         return [Trade(**{k: v for k, v in json.loads(r[0]).items() if k in names}) for r in rows]
+
+    def score(self, mode: str, strategy: str, day: str, r: float) -> None:
+        self._do("INSERT INTO scores(mode,strategy,day,r) VALUES(?,?,?,?)", (mode, strategy, day, r))
+
+    def scores(self, mode: str) -> list[tuple[str, str, float]]:
+        with self._lock:
+            return self._db.execute("SELECT strategy,day,r FROM scores WHERE mode=? ORDER BY id", (mode,)).fetchall()
 
     def save_open(self, mode: str, positions: list[Position]) -> None:
         with self._lock:
@@ -147,7 +155,7 @@ class TickRecorder:
                 if f:
                     f.close()
                 f, day = gzip.open(self.root / f"{d}.jsonl.gz", "at", encoding="utf-8"), d
-            f.write(json.dumps([t.symbol, t.ts, t.price, t.volume_total, t.qty, t.bid, t.ask, t.oi, t.recv_ts]) + "\n")
+            f.write(json.dumps([t.symbol, t.ts, t.price, t.volume_total, t.qty, t.bid, t.ask, t.oi, t.recv_ts, t.vwap, t.buy_orders, t.sell_orders, t.prev_close]) + "\n")
         if f:
             f.close()
 
