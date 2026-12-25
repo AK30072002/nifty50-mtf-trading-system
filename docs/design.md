@@ -2,19 +2,20 @@
 
 25 December 2026
 
-This is a proposal. Nothing beyond the repository setup is built until you confirm it.
+The system is built and runs on demo prices and paper money. It has not yet been connected to a real Groww account, and real orders are locked.
 
-## Decisions needed from you
+## Decisions made
 
-The build can start once you approve the design and answer these. Each has a default I will use if you have no preference.
-
-| Decision | Default | Why it matters |
+| Decision | Choice | Effect |
 | --- | --- | --- |
-| What to trade first | Buying NIFTY 50 options | Loss is limited to the premium. Charges on futures scalps are heavy, and option selling can come later with a hedge |
-| How far to automate | Signals, then paper trading, then live orders you approve one by one | Real orders start only after the tests below are passed |
-| Capital and risk | ₹2,00,000, 1% risk per trade, 2% per day | Sets the number of lots; these are placeholders, so please give your real figures |
-| Order-flow data | Estimate it from Groww, no extra cost | A true footprint needs a paid tick-by-tick data source |
-| Earlier code | Start fresh | Your account already has nifty_predicting_agent and trading. I have not opened them, and can reuse parts if you want |
+| What to trade | Buying NIFTY options and options on the 50 stocks | Loss is limited to the premium. Option selling needs margin beyond this capital |
+| Capital | ₹20,000 of paper money | One position at a time |
+| Risk | Up to 10% of capital per trade, 20% per day, three losing trades a day | Stops have room: never closer than one average 5-minute range |
+| Futures scalping | Futures supply the signal, and an option carries the trade | Charges fall from about 15 index points to about 2, and no futures margin is needed |
+| Closing auction | Paper only, at most ₹1,500 of premium | It cannot reach real money, whatever its results |
+| Footprint | Live from Upstox when a token is set, otherwise a labelled estimate from Groww | Can veto a failed-breakout trade, never open one |
+| Real orders | Locked until paper results reach 90% winning trades and a real profit | See “What unlocks real orders” |
+| Earlier code | Fresh start | The old repositories were not opened |
 
 ## What your archive asks for
 
@@ -30,13 +31,13 @@ The archive holds 21 videos and 3 images, with no code or written specification.
 | Video 3 | Opening-range breakout with 11 helper roles and 10,000 simulated sessions | Chance of target first, stop first or neither for each idea; paper orders first |
 | Video 4 | 1-hour sweep, 15-minute confirmation, 5-minute order block, 1:2 | The core entry model |
 | Video 5 | Candle shapes as numbers; recognising a pattern is not predicting | Candle-shape features; time-ordered tests against a baseline, after costs |
-| Video 6 | NIFTY footprint short: 285 lots bought at the high, price rejected | Trapped-buyer reversal, as an estimate only |
+| Video 6 | NIFTY footprint short. Resistance broke on 285 lots of buying, but the candle closed as an inverted hammer. He sold after the next candle confirmed, for 1:2. The Big Trades tool showed the 285 lots were one single trade, which allowed an earlier entry for about 6R | Failed-breakout strategy: break, weak close, confirming candle. Order flow can veto it. The largest single trades are listed |
 | Video 7 | Market Lab dashboard: every F&O stock since 9:15, sector map, order blocks, gaps, sweeps | Dashboard layout and pattern list |
 | Video 8 | Open interest: 26,000 and 25,700 as breakout levels | Option walls, and a watch for fast moves when one breaks |
-| Video 9 | Sensex put rising from 11 to 268 in the closing auction | A risk warning, not a strategy (see the next section) |
+| Video 9 | Sensex put rising from 11 to 268 in the closing auction | Paper-only closing-auction strategy with a small fixed premium |
 | Video 10 | How market makers earn: spread, time decay, and volatility sold above what occurs | Implied against actual volatility; option selling only when implied is higher |
 | Video 11 | Put-call parity | A live check that option quotes are consistent |
-| Video 12 | Gold: absorption, aggressive sellers, breakdown candle, previous day’s value-area high lost, 1:2 | The same five-step order for shorts; value-area levels |
+| Video 12 | Gold. Price was rejected at a level it could not break, and aggressive sellers were absorbed without moving it. He sold only when a strong candle broke down and lost the previous day’s value-area high, for 1:2 | Value-area strategy. Heavy selling alone is not a signal; the strong close through the level is |
 | Video 13 | Finding strategies on Google Scholar and SSRN | Published evidence on option buying and selling before adding a rule |
 | Video 14 | 14 option ideas, from implied volatility to tail-risk hedging | Checklist for the options engine, including event premium and gamma exposure |
 | Video 15 | Fincept Terminal, awesome-quant, Machine Learning for Trading | Library shortlist |
@@ -45,9 +46,9 @@ The archive holds 21 videos and 3 images, with no code or written specification.
 | Video 18 | A wick through a high is only a clue | The sweep confirmation rule |
 | Video 19 | Rank 212 stocks, then focus on the top three each side | Ranked stock list, long and short |
 | Video 20 | Squared moves add up to elapsed time | Volatility measured from small time steps |
-| Video 21 | NSE’s free data service; sectors ranked by distance from 52-week high | Daily sector ranking and a second source for daily prices |
+| Video 21 | NSE’s free data link for Claude: sectors near their 52-week high, the top 10 stocks in the top three sectors, and the fastest-climbing sector in about three months (Defence) | Sector ranking, distance from the 52-week high, ranked stock list |
 
-Automatic transcription was unreliable for videos 6, 12 and 21, which appear to be in Tamil. Their rows rest on the charts and on-screen text. Profit figures shown in the videos were not checked and are not used.
+The Tamil speech in videos 6, 12 and 21 was transcribed with an open speech model and read together with the charts. Names and numbers were checked against the screen, but small errors are possible. Profit figures shown in the videos were not checked and are not used.
 
 ## Where the references conflict
 
@@ -55,36 +56,35 @@ Automatic transcription was unreliable for videos 6, 12 and 21, which appear to 
 | --- | --- |
 | Video 4 accepts a sweep once the candle closes back inside; video 18 also wants a fair value gap to fail or structure to break | Both apply. Video 4’s rule marks the 1-hour setup, and video 18’s check is added at the confirmation step |
 | Videos 4, 12, 17 and 18 treat a pattern as a trade; videos 2 and 5 say it only shifts the odds | Patterns propose trades. Tested probability after costs decides |
-| Videos 6 and 12 need the volume bought and sold at each price; Groww does not document it | Built as a labelled estimate with no influence until it proves useful |
-| Video 9 trades the closing auction | Left out as too risky, and the rules have changed. Since 7 December 2026, expiring contracts [settle on the 3:00 to 3:30 PM average](https://zerodha.com/z-connect/updates/changes-to-closing-auction-session-cas-from-december-7-2026), not on the auction price |
+| Videos 6 and 12 need the volume bought and sold at each price; Groww does not document it | Read from Upstox when a token is set. Otherwise estimated, and labelled as an estimate |
+| Video 9 trades the closing auction, but the rules have changed. Since 7 December 2026, expiring contracts [settle on the 3:00 to 3:30 PM average](https://zerodha.com/z-connect/updates/changes-to-closing-auction-session-cas-from-december-7-2026), not on the auction price | Paper only. It buys a contract that does not expire that day and sells it before 3:45 PM |
 | Videos 7, 17 and 19 track the whole F&O list (212 stocks in video 19); your brief names the NIFTY 50 | The 50 constituents. The list can be widened later |
 | Image 1 offers setups all day; video 4 needs a finished 1-hour candle | Early trades use the previous session’s 1-hour setup |
 
 ## What the Groww API allows
 
-Groww covers live prices, candles back to 2020, the option chain and orders. Its documented live feed carries no traded volume, so the footprint charts in videos 6 and 12 can only be approximated.
+Groww covers live prices, candles back to 2020, the option chain and orders. Its documented live feed carries no traded volume, so a true footprint needs a second data source.
 
 | Need | What Groww gives | What the design does |
 | --- | --- | --- |
-| Live prices | [Feed](https://groww.in/trade-api/docs/python-sdk/feed) for up to 1,000 instruments; each update is a price and a time | Index, 50 stocks, futures and options all stream |
-| Order book | Best 5 buy and sell levels on the same feed | Used for spread checks and the order-flow estimate |
+| Live prices | [Feed](https://groww.in/trade-api/docs/python-sdk/feed) for up to 1,000 instruments; each update is a price and a time | The index and 50 stocks stream; futures and options are polled |
 | Live volume and open interest | Only in the [quote call](https://groww.in/trade-api/docs/python-sdk/live-data), one instrument at a time | Polled on a fixed budget (below) |
-| Candles | [1 minute to 1 month, from 2020](https://groww.in/trade-api/docs/python-sdk/backtesting); 30 days per request for 1 to 5 minutes | About 4,300 requests load 1-minute history for the index and 50 stocks |
+| Candles | [1 minute to 1 month, from 2020](https://groww.in/trade-api/docs/python-sdk/backtesting); 30 days per request for 1 to 5 minutes | Downloaded once and stored; later runs fetch only what is missing |
 | Options | Chain with open interest, volume and Greeks | Cross-checked against our own Black-Scholes values |
-| Orders | [10 a second, 250 a minute](https://groww.in/trade-api/docs/python-sdk) | Capped at 5 a second, half of SEBI’s 10-a-second registration line |
+| Orders | [10 a second, 250 a minute](https://groww.in/trade-api/docs/python-sdk) | Limits are enforced in one place, with a share kept free for exits |
 | Target and stop together | [OCO orders](https://groww.in/trade-api/docs/python-sdk/smart-orders): cash with MIS, F&O with NRML, only after a position exists | Our own watcher covers the gap between fill and OCO, and closes NRML trades before the session ends |
 | Login | API key with daily approval, or TOTP | TOTP, so the system can start unattended |
 
-The live-data limit is 300 calls a minute, shared by all live-data requests. I assume the option chain counts towards it. The plan uses 222:
+The live-data limit is 300 calls a minute, shared by all live-data requests. The plan uses about 160:
 
 - NIFTY futures every second: 60
-- 50 stock futures (volume and open interest) twice a minute: 100
-- Option chain, nearest expiry every 5 seconds and next expiry every 30: 14
-- Four active option contracts every 5 seconds: 48
+- One stock future every 1.5 seconds, so all 50 refresh in about 75 seconds: 40
+- Option chain once a minute: 1
+- The open option, up to once a second: 60
 
-Groww’s SDK 1.5.0 also defines message fields for volume and open interest, plus a detailed price topic that no public method uses. Groww support would have to confirm that it may be used, so nothing here depends on it.
+Groww’s SDK 1.5.0 also defines message fields for volume and open interest, plus a detailed price topic that no public method uses. Volume is used if it arrives; nothing depends on it.
 
-**Access you need:** live and historical data need the [₹499 a month API plan](https://groww.in/pricing/futures-and-options). Orders need a [static IP registered with Groww](https://groww.in/blog/static-ip-api-trading-setup).
+**Access you need:** live and historical data need the [₹499 a month API plan](https://groww.in/pricing/futures-and-options). Only orders need a [static IP registered with Groww](https://groww.in/blog/static-ip-api-trading-setup); data and paper trading do not.
 
 ## System at a glance
 
@@ -94,11 +94,11 @@ flowchart TD
     rest["Groww requests<br/>candles, volume, option chain"] --> rec
     rec["Recorder and session clock<br/>every tick saved with its arrival time"] --> candles
     candles["Candle engine<br/>10 timeframes, index and 50 stocks, closed candles only"] --> out
-    out["Independent output per timeframe<br/>trend, setup status, levels, confidence, reasons"] --> conf
-    conf["Confirmation and filters<br/>1-hour setup, 15-minute confirmation, 5-minute entry<br/>then 50-stock agreement, options and news"] --> risk
+    out["Independent output per timeframe<br/>trend, setup status, levels, hit rate, reasons"] --> conf
+    conf["Confirmation and filters<br/>1-hour setup, 15-minute confirmation, 5-minute entry<br/>then 50-stock agreement and news"] --> risk
     risk["Risk gate<br/>value after costs, position size, daily loss limit"] --> trade
-    trade["Trade: entry, target, stop-loss<br/>dashboard, then paper orders, then Groww orders"]
-    news["News and calendar<br/>filings, RBI, publishers"] -->|can block, never open| conf
+    trade["Trade: entry, target, stop-loss<br/>dashboard and paper orders; Groww orders stay locked"]
+    news["News and calendar<br/>filings, RBI, your event list"] -->|can block, never open| conf
     rec -->|ticks| watch["Live tick watcher<br/>fill, stop, target, cancel"]
     watch --> trade
 ```
@@ -107,13 +107,13 @@ The main column is the slow, careful path that approves trades. The live tick wa
 
 **Language and tools**
 
-- **Python 3.12 or newer for the whole engine.** Groww’s official SDK is Python, and one codebase means backtest and live run the same logic.
+- **Python 3.11 or newer for the whole engine.** Groww’s official SDK is Python, and one codebase means backtest and live run the same logic.
 - **Speed is not the limit.** In a stripped-down test here, plain Python updated 51 instruments across 10 timeframes at about 370,000 ticks a second. Groww allows 10 requests a second.
 - **Rust stays an option.** The candle engine sits behind a narrow interface, so it can be rewritten if live measurements show a need.
-- **Dashboard in TypeScript**, fed live by the engine: market breadth since 9:15, the timeframe grid, stock cards and the open trade.
-- **Storage:** Parquet files with DuckDB for market data, SQLite for signals, orders and the trade journal.
+- **Dashboard in plain JavaScript**, served on your own computer only. It shows the timeframe grid, chart, open trade, footprint, option chain, 50 stocks, results and the live lock.
+- **Storage:** Parquet files for candles, compressed files for ticks, SQLite for the trade journal.
 
-**Broker layer:** strategy code talks to one broker interface with three versions behind it: replay, paper and Groww. Rate limits, login, retries and duplicate-order protection live only there. Credentials come from environment variables and never enter the repository.
+**Broker layer:** strategy code talks to one broker interface with made-up prices, recorded days, paper trading or Groww behind it. Rate limits, login, retries and duplicate-order protection live only there. Credentials come from environment variables and never enter the repository.
 
 ## Running candles and closed candles
 
@@ -141,13 +141,14 @@ Running and closed candles are separate types in the code. A pattern detector re
 - A small timeframe sees only the last closed candle of a larger one. From 9:15 to 10:15 the 1-hour reading comes from the previous session.
 - A swing high exists only after the candles to its right have closed.
 - Signals are written once and never edited. A later change is a new entry with its own time.
-- An automatic test cuts each day at every minute and reruns it. Any earlier signal that changes fails the build.
+- An automatic test cuts the data at several points and reruns it. Any signal that differs fails the test.
+- A second test runs the strategies on random prices, where no profit is possible. A profit there would mean the code can see the future.
 
 **Session details**
 
-- The 375-minute cash session does not divide evenly, so the last 30-minute, 1-hour and 4-hour candles are short. They are marked and never used as full candles.
+- The 375-minute cash session does not divide evenly, so the last 30-minute, 1-hour and 4-hour candles are short. Those of half length or less are left out of pattern rules.
 - Since [7 December 2026](https://www.kotakneo.com/news/regulations/nse-new-closing-auction-and-f-and-o-trading-rules-from-7-december/) the closing auction runs 3:30 to 3:40 PM and F&O trades to 3:45 PM. Expiring index contracts stop at 3:30 PM. The daily candle therefore closes after the auction.
-- Groww history stops at 1-minute detail. The system records its own ticks from day one, so running candles can later be replayed exactly.
+- Groww history stops at 1-minute detail. The system records its own ticks from day one, so any recorded day can be replayed price by price.
 
 ## Timeframes
 
@@ -174,7 +175,7 @@ This follows the 1-hour, 15-minute, 5-minute model in video 4, with the stricter
 4. **Trigger (5-minute).** An order block or bullish fair value gap forms in the trade direction. Its edge is the entry.
 5. **Final check (3-minute and 1-minute).** The latest closed candle on both agrees with the trade when price reaches the zone.
 
-A trade is valid only when all five steps pass in that order. The waiting setup is cancelled if price reaches the stop or target first, or if no trigger appears within four 15-minute candles. That limit of four is a starting value, to be tuned in testing.
+A trade is valid only when all five steps pass in that order. The waiting setup is cancelled if price reaches the stop or target first, or if a step takes too long: twelve 15-minute candles for the confirmation, then four for the trigger. Both are starting values to be tuned.
 
 Before 10:15 the 1-hour step can only use yesterday’s candles. Trades in the 9:15 to 9:45 momentum window therefore need a setup carried over from the previous session.
 
@@ -186,40 +187,54 @@ An index trade needs the stocks underneath it to agree. The index and all 50 com
 
 - **Weighted direction:** each stock’s signal counts by its index weight.
 - **Participation:** the share of index weight moving the trade’s way. A long starts from at least 55%, a value to be tuned.
-- **Concentration:** if five heavy stocks supply most of the move, confidence drops.
+- **Concentration:** if five stocks supply more than 80% of the move, the index trade is refused.
 - **Futures activity:** price up with open interest up is a long build-up; price up with it down is short covering. The two falling cases are short build-up and long unwinding.
+- **Stock trades** need the stock itself leaning the same way, and most of the index not moving against it.
 - **Sector ranking:** strongest and weakest sectors since 9:15, and distance from the 52-week high, as in videos 7 and 21.
 
-Each stock also gets its own card, copying the fields shown in videos 17 and 19: rank, open-interest change, position against VWAP, order block, support, two resistances and reward-to-risk.
+Each stock also gets its own card, based on videos 17 and 19: rank, strength, trend and open-interest class. Order blocks, support and resistance appear in its timeframe grid.
 
-The NIFTY 50 list is stored with dates. [BSE replaced Wipro on 30 September 2026](https://www.angelone.in/news/market-updates/bse-to-enter-nifty-50-replace-wipro-from-september-30-2026), so a test on August data must still use Wipro. The spot index has no volume of its own, so VWAP and volume come from NIFTY futures.
+The NIFTY 50 list is stored with dates. [BSE replaced Wipro on 30 September 2026](https://www.angelone.in/news/market-updates/bse-to-enter-nifty-50-replace-wipro-from-september-30-2026), so a test on August data must still use Wipro. The spot index has no volume of its own, so order flow comes from NIFTY futures.
 
 **News**
 
 News can block a trade or shrink it. It never opens one.
 
-1. Collect exchange filings, RBI and economic calendar events, and publisher feeds whose terms allow it. Groww’s API documentation lists no news service.
+1. Collect NSE filings, results and board-meeting notices, and RBI press releases. Groww’s API documentation lists no news service.
 2. Remove duplicates and link each item to a company, a sector or the whole index.
-3. Score direction, importance and type with a finance language model (FinBERT, the model used in video 1) running on your machine.
+3. Score direction with FinBERT, the model used in video 1, if you install it. Otherwise a small finance word list is used.
 4. Let the score fade with time.
-5. Stop new entries around scheduled events such as RBI policy, the Budget and a company’s own results.
+5. Stop new entries around events you list in the settings file, such as RBI policy, the Budget and company results.
 
 Every item keeps the time our system first saw it, and tests use only that time. Old news archives rarely record it, so the news filter has to prove itself on data collected from now on.
 
+## Strategies
+
+All of them pass the same filters, costs and risk limits.
+
+| Strategy | From | Rule |
+| --- | --- | --- |
+| Multi-timeframe | Videos 4 and 18 | The five steps above |
+| Failed breakout | Video 6 | A level breaks, the 5-minute candle closes back inside with a long wick, and the next candle confirms |
+| Value-area break | Video 12 | A strong 5-minute candle closes through the previous day’s value-area edge |
+| Opening range | Video 3 | A 5-minute close outside the first 15 minutes, before 11:00 AM |
+| Scalp | Video 6, repaired | The failed breakout on 3-minute candles. The stop is at least one average 5-minute range, and the target must be worth four times the costs or the trade is dropped |
+| Closing auction | Video 9 | A small option bought minutes before 3:30 PM in the direction of the last half hour. Paper only |
+
 ## Entry, target and stop-loss
 
-Every trade idea carries an entry, a stop and a target from the chart, then has to survive costs before it is shown as tradable.
+Every trade idea carries an entry, a stop and a target from the chart. The table shows the multi-timeframe strategy; the others use their own levels and the same limits.
 
 | Part | Rule for a long |
 | --- | --- |
 | Entry | Limit order at the edge of the 5-minute order block or fair value gap |
-| Stop-loss | Below the sweep wick, plus a small buffer (one tenth of average true range to start) |
+| Stop-loss | Below the sweep wick plus a small buffer, and never closer than one average 5-minute range |
 | Target | The unswept high from the 1-hour setup |
-| Minimum reward-to-risk | 1:2 before costs |
-| Expected value | Win chance × net win, minus loss chance × net loss, must be above zero |
+| Minimum reward-to-risk | 1:2 before costs; 1:1.5 for scalps |
+| Expected value | For real money, the strategy’s average paper result after charges must be above zero over at least 30 trades |
 | Early exit | A 5-minute candle closes against the structure that justified the trade |
-| Clock | No new entries after 3:00 PM; everything closed by 3:20 PM |
-| Daily limit | Trading stops after a 2% loss on the day or three losing trades |
+| Clock | No new entries after 3:00 PM; everything closed by 3:20 PM; only multi-timeframe trades from 12:00 to 1:00 PM |
+| Daily limit | Trading stops after a 20% loss on the day or three losing trades |
 
 **Worked example: buying a call**
 
@@ -232,44 +247,65 @@ NIFTY is at 25,900 with a stop 40 points away and a target 80 points away. The 2
 | Stop hit | −40 | 139.2 | −₹1,490 |
 | Reward-to-risk | 2.00 | 2.11 | 1.83 |
 
-The trade needs to win 35.3% of the time to break even, against 33.3% on paper. With ₹2,00,000 of capital and 1% risk, the budget is ₹2,000, which buys one lot.
+The trade needs to win 35.3% of the time to break even, against 33.3% on paper. With ₹20,000 of capital and 10% risk, the budget is ₹2,000, which allows one lot costing about ₹10,400. With ₹5,000 this trade is not possible.
 
-**Why futures scalps are not the default**
+**Why scalps are not traded in futures**
 
 Video 6 shorts NIFTY futures with a 14.06-point stop and an 85.31-point target, shown as 6.07 reward-to-risk. Charges on one lot come to about ₹1,000, or 15.4 points. A stopped trade therefore loses 29.4 points, not 14, and the real ratio is about 2.4. Most of that is securities transaction tax, which [rose to 0.05% on futures sales in April 2026](https://www.angelone.in/news/market-updates/stt-hike-in-budget-2026-27-what-changes-for-futures-traders).
 
 **Options checks before a buy**
 
-- Delta between 0.45 and 0.60, a tight bid-ask gap and enough open interest.
-- Implied volatility and India VIX compared with the volatility the index is actually showing. Expensive options are skipped, especially before events that can deflate them.
-- Open-interest walls marked as levels. In video 8, calls outweigh puts 5.2 to 1 at 26,000, and puts outweigh calls 3.3 to 1 at 25,700.
-- Greeks and prices tested against your reference sheets. My first run gives 10.4506 for the sample call, matching the sheet.
+- Delta between 0.40 and 0.65, a bid-ask gap under 3% of the premium and enough open interest.
+- Never a contract that expires today. Stock options are also skipped the day before expiry, because they settle in shares.
+- Implied volatility, actual volatility and open-interest walls are shown on the dashboard. They do not block trades yet.
+- Greeks and prices are tested against your reference sheets: the sample call gives 10.4506, matching the sheet.
 
-## Tests before real money
+## What unlocks real orders
 
-No design can promise profit. SEBI found that [87.7% of individual F&O traders lost money in FY26](https://www.businesstoday.in/markets/story/rs91685-cr-lost-88-of-individual-traders-lost-money-in-fy26-options-drove-92-of-losses-550474-2026-08-21). The system therefore has to earn each step, in this order:
+You asked for at least 9 winning trades in 10. No design can promise that, so it is a lock instead: real orders stay off until paper trading shows all of these.
 
-1. **No repainting.** The minute-by-minute replay test passes on every recorded day.
-2. **Walk-forward test.** Rules are tuned on older data and scored on the next unseen period, rolling from 2020. The latest six months stay untouched until the end.
-3. **Better than luck.** Results beat random entries that use the same stop, target and holding time.
-4. **Positive after costs.** Across at least 200 unseen trades, the low end of the 95% range for average profit is above zero, adjusted for how many ideas were tried.
-5. **Paper trading.** At least 30 trading days on live data, with fills no worse than the test assumed.
-6. **One lot, with your approval on each order.** Automatic orders stay off until you turn them on.
+| Check | Needed |
+| --- | --- |
+| Winning trades | 90% |
+| Closed paper trades | 50 |
+| Trading days | 30 |
+| Profit earned per ₹1 lost | ₹1.20 |
+| Deepest fall in capital | Under 25% |
 
-Every pattern from the videos starts with zero influence and gains weight only by passing steps 2 to 4.
+Each real order then also needs your approval on the dashboard. The closing-auction strategy is excluded for good.
 
-## Build order
+**Why a win rate alone is not enough.** The same 2,480 random-price entries were tested with different target sizes, after charges:
 
-| Stage | What you get | Done when |
+| Target, compared with the stop | Trades won | Win rate needed to break even |
 | --- | --- | --- |
-| 1. Data | Groww connection, tick recorder, market-hours calendar | One full session recorded with no unexplained gaps |
-| 2. Candles | Running and closed candles on ten timeframes | Closed candles match Groww’s, and the repaint test passes |
-| 3. Signals | Sweep, fair value gap, order block, structure shift; output per timeframe; confirmation steps | Hand-checked charts match the signals |
-| 4. Market context | 50-stock breadth, futures activity, option chain, Greeks | Greeks match your reference sheets |
-| 5. Backtest | Worst-case fills, full charges, walk-forward report | Steps 1 to 4 of the tests are reported, pass or fail |
-| 6. News | Collection, matching, scoring, event blocks | Items are linked to the right company on a checked sample |
-| 7. Dashboard and paper trading | Live screen, paper orders, daily report | 30 trading days completed |
-| 8. Live orders | Groww orders with approval, OCO protection, kill switch | Your decision, after stage 7 |
+| 0.15 times | 68% | 96% |
+| 0.25 times | 78% | 88% |
+| 0.5 times | 65% | 73% |
+| 1 times | 50% | 55% |
+| 2 times | 36% | 37% |
+| 3 times | 31% | 27% |
+
+Smaller targets win more often, up to the point where charges eat the win itself. Even the best row stops at 78% and still loses money. These are random prices, so they show the effect of target size only. Your own data can be tested the same way with `n50 backtest`. In the last row, trades still open at the time limit are why winning 31% is not a profit.
+
+## What has been tested
+
+| Test | Result |
+| --- | --- |
+| 63 automatic tests | All pass |
+| Random prices, 4,800 made-up days per strategy | Every strategy averages zero before costs, within error. The code does not see the future |
+| Full day from history to orders with a pretend broker | Every unit bought was sold, and a stop was placed each time |
+| Recorded day replayed | Same trades as the first run |
+| Real Groww account, real market history | Not tested yet |
+
+SEBI found that [87.7% of individual F&O traders lost money in FY26](https://www.businesstoday.in/markets/story/rs91685-cr-lost-88-of-individual-traders-lost-money-in-fy26-options-drove-92-of-losses-550474-2026-08-21). Whether these strategies have any edge on real NIFTY prices is unknown until they are run on real history.
+
+## Next steps
+
+1. Run the demo and look at the dashboard.
+2. Subscribe to the Groww API, fill in `.env` and run `n50 check`.
+3. Download history, then read the backtest, the random-direction comparison and the walk-forward result.
+4. Paper trade for at least 30 trading days.
+5. Look at a static IP only if the lock opens.
 
 ## Sources
 
@@ -282,3 +318,4 @@ Checked on 25 December 2026.
 - [NIFTY lot size of 65, Angel One](https://www.angelone.in/news/market-updates/nse-revises-lot-sizes-for-index-derivatives-from-december-2025-nifty-lot-size-to-reduce-to-65)
 - [SEBI’s FY26 study of individual F&O traders, Business Today](https://www.businesstoday.in/markets/story/rs91685-cr-lost-88-of-individual-traders-lost-money-in-fy26-options-drove-92-of-losses-550474-2026-08-21)
 - [NSE’s data service for AI tools](https://www.nseindia.com/nse-mcp)
+- [Upstox read-only Analytics Token](https://upstox.com/developer/api-documentation/analytics-token/)
