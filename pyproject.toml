@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "n50"
+version = "0.1.0"
+description = "NIFTY 50 multi-timeframe signals, paper trading and backtesting on the Groww Trading API"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=1.26",
+  "pandas>=2.2,<3",
+  "pyarrow>=15",
+  "requests>=2.32",
+  "defusedxml>=0.7",
+  "fastapi>=0.110",
+  "uvicorn[standard]>=0.29",
+  "growwapi>=1.5,<2",
+  "pyotp>=2.9",
+]
+
+[project.optional-dependencies]
+footprint = ["upstox-python-sdk>=2.20"]
+finbert = ["transformers>=4.40", "torch>=2.2"]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[project.scripts]
+n50 = "n50.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+n50 = ["app/static/*", "data/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

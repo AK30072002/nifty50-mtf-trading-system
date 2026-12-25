@@ -8,8 +8,8 @@
 *.creds
 
 # Market data, recordings and trade journals
-data/
-recordings/
+/data/
+/recordings/
 *.parquet
 *.duckdb
 *.sqlite

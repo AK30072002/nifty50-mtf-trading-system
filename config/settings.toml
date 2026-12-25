@@ -1,0 +1,37 @@
+# Settings for paper trading. Every number here can be changed and tested.
+
+mode = "paper"
+strategies = ["mtf", "failed_breakout", "value_area_break", "opening_range", "scalp", "closing_auction"]
+trade_stocks = true        # options on the 50 stocks as well as NIFTY
+min_ratio = 2.0            # reward-to-risk before costs
+breadth_need = 0.55        # share of index weight that must agree with an index trade
+model_iv = 0.14            # used only when backtesting without real option prices
+
+[risk]
+capital = 20000.0          # paper money
+max_risk_share = 0.10      # up to 10% of capital on one trade
+max_day_loss_share = 0.20  # stop for the day after losing 20%
+max_losing_trades = 3
+max_open = 1
+min_stop_atr = 1.0         # never place a stop closer than one 5-minute average range
+max_outlay_share = 0.90
+slippage_points = 0.5
+last_entry = "15:00"
+quiet_from = "12:00"       # low-volume hour: only multi-timeframe setups may trade
+quiet_to = "13:00"
+flat_by = "15:20"
+
+[gate]                     # paper results needed before live orders can be unlocked
+win_rate = 0.90
+min_trades = 50
+min_days = 30
+min_profit_factor = 1.2
+max_drawdown_share = 0.25
+
+# Times when no new trade may open. Add RBI policy days, the Budget and company results.
+# [[events]]
+# day = 2027-02-05
+# start = "09:45"
+# end = "10:45"
+# name = "RBI policy"
+# symbol = "NIFTY"

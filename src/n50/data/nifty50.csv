@@ -1,0 +1,52 @@
+symbol|name|sector|weight|from|to
+HDFCBANK|HDFC Bank|Banks|11.09||
+ICICIBANK|ICICI Bank|Banks|10.00||
+RELIANCE|Reliance Industries|Energy|7.65||
+BHARTIARTL|Bharti Airtel|Telecom|5.40||
+LT|Larsen & Toubro|Infrastructure|4.07||
+SBIN|State Bank of India|Banks|3.98||
+INFY|Infosys|IT|3.46||
+AXISBANK|Axis Bank|Banks|3.31||
+KOTAKBANK|Kotak Mahindra Bank|Banks|3.12||
+M&M|Mahindra & Mahindra|Auto|2.59||
+BAJFINANCE|Bajaj Finance|Financials|2.48||
+ITC|ITC|FMCG|2.48||
+ETERNAL|Eternal|Consumer|2.29||
+TCS|Tata Consultancy Services|IT|2.18||
+SUNPHARMA|Sun Pharmaceutical|Healthcare|1.73||
+TITAN|Titan Company|Consumer|1.61||
+HINDUNILVR|Hindustan Unilever|FMCG|1.58||
+MARUTI|Maruti Suzuki|Auto|1.49||
+BSE|BSE Ltd|Financials|1.37|2026-09-30|
+NTPC|NTPC|Power|1.32||
+ULTRACEMCO|UltraTech Cement|Infrastructure|1.26||
+HCLTECH|HCL Technologies|IT|1.25||
+BEL|Bharat Electronics|Defence|1.22||
+ADANIPORTS|Adani Ports|Infrastructure|1.20||
+TATASTEEL|Tata Steel|Metals|1.14||
+HINDALCO|Hindalco Industries|Metals|1.11||
+SHRIRAMFIN|Shriram Finance|Financials|1.09||
+INDIGO|InterGlobe Aviation|Aviation|1.06||
+JSWSTEEL|JSW Steel|Metals|1.06||
+POWERGRID|Power Grid Corporation|Power|1.05||
+GRASIM|Grasim Industries|Infrastructure|1.01||
+TECHM|Tech Mahindra|IT|1.00||
+ASIANPAINT|Asian Paints|Consumer|0.95||
+BAJAJ-AUTO|Bajaj Auto|Auto|0.95||
+EICHERMOT|Eicher Motors|Auto|0.92||
+BAJAJFINSV|Bajaj Finserv|Financials|0.91||
+TRENT|Trent|Consumer|0.91||
+NESTLEIND|Nestle India|FMCG|0.79||
+COALINDIA|Coal India|Energy|0.78||
+APOLLOHOSP|Apollo Hospitals|Healthcare|0.77||
+ADANIENT|Adani Enterprises|Conglomerate|0.74||
+ONGC|Oil & Natural Gas Corporation|Energy|0.72||
+SBILIFE|SBI Life Insurance|Financials|0.70||
+DRREDDY|Dr. Reddy's Laboratories|Healthcare|0.69||
+CIPLA|Cipla|Healthcare|0.68||
+MAXHEALTH|Max Healthcare|Healthcare|0.65||
+JIOFIN|Jio Financial Services|Financials|0.61||
+TATACONSUM|Tata Consumer Products|FMCG|0.60||
+HDFCLIFE|HDFC Life Insurance|Financials|0.53||
+TMPV|Tata Motors Passenger Vehicles|Auto|0.45||
+WIPRO|Wipro|IT|0.60||2026-09-29
