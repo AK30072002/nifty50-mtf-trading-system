@@ -2,7 +2,7 @@
 
 25 December 2026
 
-The system is built and runs on demo prices and paper money. On 12 years of real NIFTY prices it lost ₹108 a trade after charges ([backtest results](backtest.md)), so real orders stay locked. It has not yet been connected to a real Groww account.
+The system watches live orders in the 50 NIFTY stocks and paper trades options on what it sees. The older chart setups lost ₹108 a trade on 12 years of real prices ([backtest results](backtest.md)), so they now trade only when live orders agree. Real orders stay locked.
 
 ## Decisions made
 
@@ -13,7 +13,8 @@ The system is built and runs on demo prices and paper money. On 12 years of real
 | Risk | Up to 10% of capital per trade, 20% per day, three losing trades a day | Stops have room: never closer than one average 5-minute range |
 | Futures scalping | The signal comes from NIFTY price and futures order flow; an option carries the trade | Charges fall from about 15 index points to about 2, and no futures margin is needed |
 | Closing auction | Paper only, at most ₹1,500 of premium | It cannot reach real money, whatever its results |
-| Footprint | Live from Upstox when a token is set, otherwise a labelled estimate from Groww | Can veto a failed-breakout trade, never open one |
+| Testing | Live market only, on paper money | Every setup is scored on live prices, and a setup that keeps losing is watched instead of traded |
+| Live data | A free, read-only Upstox token | Prices, volume, order books, history and option prices for paper trading, with no Groww plan |
 | Real orders | Locked until paper results reach 90% winning trades and a real profit | See “What unlocks real orders” |
 | Earlier code | Fresh start | The old repositories were not opened |
 
@@ -50,18 +51,66 @@ The archive holds 21 videos and 3 images, with no code or written specification.
 
 The Tamil speech in videos 6, 12 and 21 was transcribed with an open speech model and read together with the charts. Names and numbers were checked against the screen, but small errors are possible. Profit figures shown in the videos were not checked and are not used.
 
+## Live order flow
+
+This is the main part of the system. It comes from videos 17 and 19, which show which stocks big orders are going into, and video 2, which turns evidence into odds.
+
+**Order push, for each stock**
+
+`order push = (rupees bought − rupees sold) ÷ rupees that usually trade in the same minutes`
+
+- A trade counts as buying when it meets the seller’s price, and as selling when it meets the buyer’s price. Between the two, the last price change decides. The exchange does not publish the side, so every tool has to infer it this way.
+- The usual trade comes from the last 20 or so trading days, minute by minute.
+- Stocks are ranked by push over 5 and 30 minutes and by which side of VWAP they are on.
+
+**What it does to NIFTY**
+
+`points added = NIFTY’s previous close × stock’s index weight × stock’s price change`
+
+The 50 results should add up to roughly NIFTY’s own move. The dashboard shows both, so you can see if a weight is out of date.
+
+**Live odds**
+
+`odds up = 1 × 1.17 (momentum) × 1.23 (above VWAP) × 1.18 (volume) = 1.70, or 63%`
+
+- The first three multipliers are the ones shown in video 2. Orders in the 50 stocks, orders in NIFTY futures, waiting orders, stocks agreeing and the 5m, 15m and 1h trend start at ×1.00, which means not proven yet.
+- Each reading is checked against what NIFTY does next: one average 5-minute range up, or the same distance down.
+- After every check all multipliers are corrected. Evidence that keeps being wrong fades towards ×1.00 or below.
+- The chance of reaching a trade’s target before its stop is worked out from the same odds. A trade is refused if its average value after charges is not above zero.
+
+**The two live setups**
+
+| Setup | Entry | Exit |
+| --- | --- | --- |
+| Order flow (NIFTY option) | Odds of 58% or more, and orders in the 50 stocks point the same way | 1:2 target, stop, 3:20 PM, or when the odds turn |
+| Stock block (stock option) | One of the top three stocks on either side. A burst of at least 2.5 times the usual trade leaves a price zone, then price moves out of it on the right side of VWAP with orders still coming | 1:2 target, stop behind the zone, 3:20 PM, or when momentum fades |
+
+These act on live prices, not on finished candles. The chart setups still trade, but only when the live odds or live orders agree.
+
+**Open projects checked**
+
+| Project | What it does | Used here |
+| --- | --- | --- |
+| [OpenAlgo](https://github.com/marketcalls/openalgo) | Trading platform with many brokers | No. It would add a second server to run |
+| [OrderFlowMap](https://github.com/Azhagesan-dev/OrderFlowMap) | Live order-flow chart for one symbol, needs OpenAlgo | No code used. It infers buying and selling in a similar way |
+| [fyers-websockets](https://github.com/marketcalls/fyers-websockets) | 50-level order book for NIFTY futures | No. It needs a Fyers account and covers orders waiting, not all 50 stocks |
+
+None of them ranks live orders across the 50 stocks and links them to NIFTY, so that part was written here.
+
 ## Where the references conflict
 
 | Conflict | Decision |
 | --- | --- |
 | Video 4 accepts a sweep once the candle closes back inside; video 18 also wants a fair value gap to fail or structure to break | Both apply. Video 4’s rule marks the 1-hour setup, and video 18’s check is added at the confirmation step |
 | Videos 4, 12, 17 and 18 treat a pattern as a trade; videos 2 and 5 say it only shifts the odds | Patterns propose trades. Tested probability after costs decides |
-| Videos 6 and 12 need the volume bought and sold at each price; Groww does not document it | Read from Upstox when a token is set. Otherwise estimated, and labelled as an estimate |
+| Videos 6 and 12 need the volume bought and sold at each price; Groww does not document it | Read from Upstox |
 | Video 9 trades the closing auction, but the rules have changed. Since 7 December 2026, expiring contracts [settle on the 3:00 to 3:30 PM average](https://zerodha.com/z-connect/updates/changes-to-closing-auction-session-cas-from-december-7-2026), not on the auction price | Paper only. It buys a contract that does not expire that day and sells it before 3:45 PM |
 | Videos 7, 17 and 19 track the whole F&O list (212 stocks in video 19); your brief names the NIFTY 50 | The 50 constituents. The list can be widened later |
 | Image 1 offers setups all day; video 4 needs a finished 1-hour candle | Early trades use the previous session’s 1-hour setup |
 
 ## What the Groww API allows
+
+Groww is needed only for real orders, or if you prefer its data. Paper trading runs on Upstox alone.
 
 Groww covers live prices, candles back to 2020, the option chain and orders. Its documented live feed carries no traded volume, so a true footprint needs a second data source.
 
@@ -90,12 +139,12 @@ Groww’s SDK 1.5.0 also defines message fields for volume and open interest, pl
 
 ```mermaid
 flowchart TD
-    feed["Groww live feed<br/>prices for the index and 50 stocks"] --> rec
-    rest["Groww requests<br/>candles, volume, option chain"] --> rec
+    feed["Live feed (Upstox)<br/>price, volume and order book, 50 stocks"] --> rec
+    rest["Requests<br/>history and option chain"] --> rec
     rec["Recorder and session clock<br/>every tick saved with its arrival time"] --> candles
     candles["Candle engine<br/>10 timeframes, index and 50 stocks, closed candles only"] --> out
     out["Independent output per timeframe<br/>trend, setup status, levels, hit rate, reasons"] --> conf
-    conf["Confirmation and filters<br/>1-hour setup, 15-minute confirmation, 5-minute entry<br/>then 50-stock agreement and news"] --> risk
+    conf["Confirmation and filters<br/>1-hour setup, 15-minute confirmation, 5-minute entry<br/>then live odds, 50-stock orders and news"] --> risk
     risk["Risk gate<br/>value after costs, position size, daily loss limit"] --> trade
     trade["Trade: entry, target, stop-loss<br/>dashboard and paper orders; Groww orders stay locked"]
     news["News and calendar<br/>filings, RBI, your event list"] -->|can block, never open| conf
@@ -103,7 +152,7 @@ flowchart TD
     watch --> trade
 ```
 
-The main column is the slow, careful path that approves trades. The live tick watcher is the fast path, which can only fill an approved entry, cancel it or close the trade.
+The main column is the path for chart setups, which wait for closed candles. The two order-flow setups skip the candles: they read live trades directly, then pass the same risk gate.
 
 **Language and tools**
 
@@ -117,7 +166,7 @@ The main column is the slow, careful path that approves trades. The live tick wa
 
 ## Running candles and closed candles
 
-A running candle can take us out of a trade or hold us back. Only a closed candle can approve an entry.
+This section is about the chart setups. A running candle can take us out of a trade or hold us back, but only a closed candle can approve an entry. The two order-flow setups do not use candles for entries at all.
 
 | Event | Running candle or live tick | Closed candle |
 | --- | --- | --- |
@@ -214,6 +263,7 @@ All of them pass the same filters, costs and risk limits.
 
 | Strategy | From | Rule |
 | --- | --- | --- |
+| Order flow, stock block | Videos 2, 17 and 19 | See “Live order flow” |
 | Multi-timeframe | Videos 4 and 18 | The five steps above |
 | Failed breakout | Video 6 | A level breaks, the 5-minute candle closes back inside with a long wick, and the next candle confirms |
 | Value-area break | Video 12 | A strong 5-minute candle closes through the previous day’s value-area edge |
@@ -291,23 +341,26 @@ Smaller targets win more often, up to the point where charges eat the win itself
 
 | Test | Result |
 | --- | --- |
-| 69 automatic tests | All pass |
+| 88 automatic tests | All pass |
 | Random prices, 4,800 made-up days per strategy | Every strategy averages zero before costs, within error. The code does not see the future |
 | Full day from history to orders with a pretend broker | Every unit bought was sold, and a stop was placed each time |
 | Recorded day replayed | Same trades as the first run |
 | Real NIFTY history, 2011 to February 2023 | Loses money: 3,821 trades, 37% won, −₹108 a trade after charges |
 | The same with the 50-stock check, 2017 to 2023 | 543 trades, 40% won, +₹23 a trade; too close to zero to call a profit |
 | 45 stocks, 2017 to 2023 | Signals no better than a random direction |
-| Real Groww account | Not tested yet |
+| Live odds in a made-up market where orders do predict price | The system finds it: about 75% of 265 checks right |
+| The same where orders predict nothing | The system does not invent it: 98 of 185 right, no better than a coin |
+| Start-up on a stand-in for Upstox | Works |
+| Real Upstox or Groww account | Not tested yet |
 
 SEBI found that [87.7% of individual F&O traders lost money in FY26](https://www.businesstoday.in/markets/story/rs91685-cr-lost-88-of-individual-traders-lost-money-in-fy26-options-drove-92-of-losses-550474-2026-08-21). These strategies, as they stand, would have been part of that majority.
 
 ## Next steps
 
 1. Run the demo and look at the dashboard.
-2. Test the value-area strategy with real footprint data, the most promising lead so far.
-3. Pay for the Groww API only when there is a rule worth paper trading.
-4. Look at a static IP only if the lock opens.
+2. Create the free Upstox token, run `n50 check`, then run `n50 paper` on trading days.
+3. After about two weeks, read the live scoreboard and the odds panel.
+4. Look at the Groww API plan and a static IP only if the lock opens.
 
 ## Sources
 

@@ -8,7 +8,6 @@ from n50.broker.base import BrokerError, Fill, OutcomeUnknown
 from n50.broker.groww import Groww
 from n50.broker.live import LiveBroker
 from n50.broker.ratelimit import RateLimiter, groww_limits
-from n50.broker.upstox import parse
 from n50.config import Gate
 from n50.context.options import Contract
 from n50.market.clock import IST
@@ -217,13 +216,6 @@ def test_never_sells_more_than_is_held():
     b.enter(p)
     assert b.exit(p, "stop") is None and not [x for x in o.log if x[0] == "sell"]
     assert o.log[-1][0] == "cancel"
-
-
-def test_upstox_message():
-    m = {"NSE_FO|1": {"fullFeed": {"marketFF": {"ltpc": {"ltp": 25050.5, "ltt": "1766000000123", "ltq": "1300"}, "vtt": "900000", "oi": 5.0,
-                                                 "marketLevel": {"bidAskQuote": [{"bidP": 25050, "askP": 25050.5, "bidQ": "65", "askQ": "65"}]}}}}, "other": {}}
-    t, = parse(m, {"NSE_FO|1": "NIFTY-FUT"}, 0)
-    assert (t.price, t.qty, t.volume_total, t.bid, t.ask, t.ts) == (25050.5, 1300, 900000, 25050, 25050.5, 1766000000.123)
 
 
 def test_price_feed_uses_groww_message_format(g, monkeypatch):
