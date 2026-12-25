@@ -25,10 +25,21 @@
     <div id="legend" class="legend"></div>
   </section>
   <section class="side">
-    <h2>Open trade</h2><div id="open"></div>
-    <h2>Confirmation steps</h2><div id="ladder"></div>
-    <h2>Waiting for entry</h2><div id="waiting"></div>
+    <h2>Live odds: NIFTY’s next move</h2><div id="odds"></div>
   </section>
+  <section class="orders">
+    <h2>Where the orders are going <span class="dim">50 stocks, live</span></h2>
+    <div id="flowsum"></div>
+    <div class="two"><div><h3 class="up">▲ Buying</h3><div class="scroll"><table id="buying"></table></div></div><div><h3 class="down">▼ Selling</h3><div class="scroll"><table id="selling"></table></div></div></div>
+    <p class="note" id="flownote"></p>
+  </section>
+  <section class="movers"><h2>What is moving NIFTY <span class="dim">points added today</span></h2><div id="movers"></div></section>
+  <section class="wide"><h2>Top three on each side</h2><div id="cards" class="cards"></div></section>
+  <section class="third"><h2>Open trade</h2><div id="open"></div></section>
+  <section class="third"><h2>Waiting for entry</h2><div id="waiting"></div><h2>1-hour setups being confirmed</h2><div id="ladder"></div></section>
+  <section class="third"><h2>Large single trades</h2><div id="prints"></div></section>
+  <section class="wide"><h2>Every setup, scored live <span class="dim">including those the paper account did not take</span></h2><div class="scroll"><table id="scores"></table></div>
+    <p class="note">Result is per trade, in multiples of the amount risked, after typical charges. A setup that loses over its latest 30 results is only watched until it recovers.</p></section>
   <section class="wide">
     <h2>Every timeframe <span class="dim" id="tfsym"></span></h2>
     <div class="scroll"><table id="tf"></table></div>

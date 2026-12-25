@@ -17,10 +17,11 @@ dependencies = [
   "uvicorn[standard]>=0.29",
   "growwapi>=1.5,<2",
   "pyotp>=2.9",
+  "upstox-python-sdk>=2.20",
+  "websockets>=13",
 ]
 
 [project.optional-dependencies]
-footprint = ["upstox-python-sdk>=2.20"]
 finbert = ["transformers>=4.40", "torch>=2.2"]
 dev = ["pytest>=8", "httpx>=0.27"]
 

@@ -80,8 +80,58 @@ def _groww():
     return g
 
 
+def _source(cfg: Settings) -> str:
+    if cfg.source not in ("auto", "upstox", "groww"):
+        raise ValueError(f'source must be "upstox", "groww" or "auto", not {cfg.source!r}')
+    if cfg.source == "auto":
+        return "upstox" if os.environ.get("UPSTOX_ACCESS_TOKEN") else "groww"
+    return cfg.source
+
+
+def _check_upstox(cfg: Settings) -> None:
+    """Tests every part of Upstox that paper trading needs, then listens to the live feed for 15 seconds."""
+    from .app.feeds import UpstoxOptions
+    from .broker.upstox import NIFTY_KEY, Upstox, UpstoxFeed
+    from .market.clock import in_session
+
+    u = Upstox(cache=cfg.data_dir)
+    names = _symbols("all")
+    missing = []
+    for s in names:
+        try:
+            u.key(s)
+        except Exception:
+            missing.append(s)
+    print(f"Instrument list: {len(u.rows):,} rows" + (f", MISSING {', '.join(missing)}" if missing else ", all 50 stocks found"))
+    c = u.candles("NIFTY", 1, time.time() - 5 * 86400, time.time())
+    print(f"History: {len(c)} one-minute NIFTY candles in the last 5 days" + (f", last close {c[-1].close:,.2f}" if c else ""))
+    ex = UpstoxOptions(u, None).expiry("NIFTY", time.time())
+    chain = u.option_chain("NIFTY", ex)
+    print(f"Option chain for {ex}: {len(chain)} contracts, lot {chain[0].lot if chain else 'unknown'}, {sum(bool(k.bid and k.ask) for k in chain)} with live bid and ask")
+    got: dict[str, int] = {}
+    full = [0]
+    said: list[str] = []
+
+    def tick(t) -> None:
+        got[t.symbol] = got.get(t.symbol, 0) + 1
+        full[0] += bool(t.volume_total and t.bid and t.ask and t.buy_orders)
+
+    f = UpstoxFeed()
+    f.start({NIFTY_KEY: "NIFTY", u.future_key("NIFTY"): "NIFTY-FUT"} | {u.key(s): s for s in names if s != "NIFTY" and s not in missing}, tick, said.append)
+    print("Listening to the live feed for 15 seconds...")
+    time.sleep(15)
+    f.stop()
+    print(f"Live feed: {said[-1] if said else 'no answer'}. {sum(got.values())} updates from {len(got)} of 52 instruments, {full[0]} with volume and order book")
+    if not in_session(time.time()):
+        print("The market is closed now, so one update for each instrument is all you should expect.")
+    if said and said[-1] == "connected" and len(got) > 45:
+        print("Everything needed for `n50 paper` works.")
+
+
 def check(cfg: Settings, a) -> None:
     """Signs in and reads a few prices. Sends no orders."""
+    if _source(cfg) == "upstox":
+        return _check_upstox(cfg)
     g = _groww()
     print("Signed in to Groww.")
     q = g.quote("NIFTY")
@@ -96,7 +146,7 @@ def check(cfg: Settings, a) -> None:
         print("Note: the lot size has changed from 65. The system uses Groww's number.")
     c = g.candles("NIFTY", 1, time.time() - 5 * 86400, time.time())
     print(f"History: {len(c)} one-minute candles in the last 5 days")
-    print("Upstox footprint:", "token found" if os.environ.get("UPSTOX_ACCESS_TOKEN") else "not set up; an estimate will be shown")
+    print("Upstox:", "token found" if os.environ.get("UPSTOX_ACCESS_TOKEN") else "not set up. Add UPSTOX_ACCESS_TOKEN to see real order volume in the 50 stocks")
 
 
 def _symbols(which: str) -> list[str]:
@@ -181,19 +231,23 @@ def do_backtest(cfg: Settings, a) -> None:
 
 def _run(cfg: Settings, a, broker_factory=None) -> None:
     from .app.engine import Engine
-    from .app.feeds import GrowwOptions, LiveFeeds, backfill
+    from .app.feeds import GrowwOptions, LiveFeeds, UpstoxFeeds, UpstoxOptions, backfill
+    from .broker.upstox import Upstox, UpstoxFeed
     from .context.news import Event, NewsEngine, make_scorer
     from .market.universe import members
     from .store import CandleStore, Journal, TickRecorder
 
-    g = _groww()
+    free = broker_factory is None and _source(cfg) == "upstox"   # real orders always go through Groww
+    g = Upstox(cache=cfg.data_dir) if free else _groww()
+    feed = UpstoxFeed() if free else None
     today = ist_date(time.time())
     events = [Event(**e) for e in cfg.events]
     journal = Journal(cfg.data_dir / "journal.db")
-    options = GrowwOptions(g)
+    options = UpstoxOptions(g, feed) if free else GrowwOptions(g)
     label = "Live: real money" if broker_factory else "Paper: real prices, no real orders"
     mem = members(today)
-    e = Engine(cfg, options, journal, day=today, label=label, news=NewsEngine(mem, make_scorer(), events=events))
+    e = Engine(cfg, options, journal, day=today, label=label, news=NewsEngine(mem, make_scorer(), events=events),
+               flow_quality="broker ticks" if free else "estimate", memory=cfg.data_dir / "live-odds.json")
     if broker_factory:
         e.mode = "live"
         e.desk.broker = broker_factory(g, e, options)
@@ -207,7 +261,8 @@ def _run(cfg: Settings, a, broker_factory=None) -> None:
     e.warm(hist)
     e.restore(time.time())
     e.start()
-    feeds = LiveFeeds(g, e, recorder=TickRecorder(cfg.data_dir))
+    rec = TickRecorder(cfg.data_dir)
+    feeds = UpstoxFeeds(g, e, feed, options, recorder=rec) if free else LiveFeeds(g, e, recorder=rec)
     feeds.start()
     try:
         _serve(e, a.port or cfg.port, not a.no_browser)
@@ -298,7 +353,7 @@ def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="n50", description="NIFTY 50 multi-timeframe signals, paper trading and research")
     p.add_argument("--config", default=None, help="settings file (default: config/settings.toml)")
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name, fn, text in (("demo", demo, "run on made-up prices; needs no account"), ("check", check, "test the Groww connection"),
+    for name, fn, text in (("demo", demo, "run on made-up prices; needs no account"), ("check", check, "test the live data connection"),
                            ("paper", paper, "real prices, paper money"), ("live", live, "real orders; locked until paper results pass"),
                            ("report", report, "paper results and what is still needed for live")):
         s = sub.add_parser(name, help=text)
