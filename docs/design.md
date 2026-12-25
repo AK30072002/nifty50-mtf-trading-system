@@ -90,7 +90,7 @@ Groww’s SDK 1.5.0 also defines message fields for volume and open interest, pl
 
 ```mermaid
 flowchart TD
-    feed["Groww live feed<br/>prices, 5-level order book"] --> rec
+    feed["Groww live feed<br/>prices for the index and 50 stocks"] --> rec
     rest["Groww requests<br/>candles, volume, option chain"] --> rec
     rec["Recorder and session clock<br/>every tick saved with its arrival time"] --> candles
     candles["Candle engine<br/>10 timeframes, index and 50 stocks, closed candles only"] --> out
