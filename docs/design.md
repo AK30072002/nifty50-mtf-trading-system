@@ -92,6 +92,16 @@ NIFTY alone gives one answer at a time, so proof would take weeks. Every 15 minu
 
 Day trend comes from [the reel’s list](reel.md) and has 13 years of history behind it. The other two are on trial: one lot each, at most ₹2,000 lost on trial trades in a day, until 30 live results are in. After that they trade only if the evidence makes them worth their costs. The chart setups follow the same rule, without a trial.
 
+**Open projects checked**
+
+| Project | What it does | Used here |
+| --- | --- | --- |
+| [OpenAlgo](https://github.com/marketcalls/openalgo) | Trading platform with many brokers | No. It would add a second server to run |
+| [OrderFlowMap](https://github.com/Azhagesan-dev/OrderFlowMap) | Live order-flow chart for one symbol, needs OpenAlgo | No code used. It infers buying and selling in a similar way |
+| [fyers-websockets](https://github.com/marketcalls/fyers-websockets) | 50-level order book for NIFTY futures | No. It needs a Fyers account and covers orders waiting, not all 50 stocks |
+
+None of these three ranks live orders across the 50 stocks and links them to NIFTY, so that part was written here.
+
 ## What a trade is worth
 
 Every trade is valued before it is taken. A trade with an average result below zero is refused.
@@ -103,16 +113,6 @@ Every trade is valued before it is taken. A trade with an average result below z
 5. **Size.** One lot on this account. A larger account takes up to half of what Kelly’s rule allows. With real money, a trade that is too big for the account is refused.
 
 The open trade shows its chance of a profit, average result, average loss in the worst 1 in 20 cases, and the capital it needs to be a sensible bet.
-
-**Open projects checked**
-
-| Project | What it does | Used here |
-| --- | --- | --- |
-| [OpenAlgo](https://github.com/marketcalls/openalgo) | Trading platform with many brokers | No. It would add a second server to run |
-| [OrderFlowMap](https://github.com/Azhagesan-dev/OrderFlowMap) | Live order-flow chart for one symbol, needs OpenAlgo | No code used. It infers buying and selling in a similar way |
-| [fyers-websockets](https://github.com/marketcalls/fyers-websockets) | 50-level order book for NIFTY futures | No. It needs a Fyers account and covers orders waiting, not all 50 stocks |
-
-None of these three ranks live orders across the 50 stocks and links them to NIFTY, so that part was written here.
 
 ## Where the references conflict
 
