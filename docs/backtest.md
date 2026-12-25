@@ -56,7 +56,7 @@ Every row loses. The highest win rate has one of the worst results.
 
 ## Stock options
 
-45 stocks, 2017 to 2023. Across 169,202 setups, the signals were no better than a random direction: 41.1% won at 1:2 before costs, against 41.4% for random. With realistic costs the average trade lost ₹555, mostly from an assumed bid-ask gap and slippage of ₹547. Even with those at zero it lost ₹8. Two out of three setups were also refused because one lot was too big or no affordable option was available.
+45 stocks, 2017 to 2023. Across 169,202 setups, the signals were no better than a random direction: 41.1% won at 1:2 before costs, against 41.4% for random. With realistic costs the average trade lost ₹555, mostly from an assumed bid-ask gap and slippage of ₹547. Even with those at zero it lost ₹8. Most setups were refused anyway, because one lot was too big or no affordable option was available.
 
 ## What was tried to improve it
 
@@ -72,7 +72,7 @@ Strategy, exit and filter combinations were chosen on 2011 to 2018 and scored on
 ## Repeat it yourself
 
 ```
-n50 backtest --minutes "path/to/nifty-banknifty-intraday-data/201[1-9]/**/NIFTY.txt" --vix "path/to/nifty-banknifty-intraday-data/201[1-9]/**/INDIAVIX.txt"
+n50 backtest --minutes "path/to/nifty-banknifty-intraday-data/20*/**/NIFTY.txt" --vix "path/to/nifty-banknifty-intraday-data/20*/**/INDIAVIX.txt"
 ```
 
-The first repository needs about 22 GB of disk space.
+The first repository needs about 22 GB of disk space. This command starts in 2012, because 2011 is in a separate folder.
