@@ -18,6 +18,7 @@ from n50.market.model import ClosedCandle, Side, Tick
 from n50.market.universe import members
 from n50.research.scoreboard import Scoreboard
 from n50.signals.idea import Idea
+from n50.signals.live import OrderFlow
 from n50.store import Journal
 from n50.trade.pricing import ModelOptions
 
@@ -156,6 +157,22 @@ def test_evidence_directions():
     k = {**k, "move5": -20, "price": 80, "stock_push": -.2, "fut_lean": -.3, "waiting": -.2, "up_share": .1, "down_share": .6, "trends": ("down", "down", None)}
     assert set(gather(**k).values()) == {-1}
     assert set(gather(**{**k, "atr5": None, "stock_push": 0, "fut_lean": 0, "waiting": None, "down_share": .2, "trends": (None, None, None)}).values()) == {0}
+
+
+def test_order_flow_needs_agreement_and_never_trades_against_the_learned_odds():
+    b, o = FlowBoard(M), LiveOdds()
+    b.nifty = b.nifty_prev = 26000.0
+    for m in M:
+        b.tapes[m.symbol].update(Tick(m.symbol, O, 100, 10, prev_close=100))
+    b.refresh(O + 1)
+    ask = lambda **k: (o.read({**dict.fromkeys(KEYS, 0), **k}), OrderFlow().look(O + 600, 26000, 25.0, b, o))[1]  # noqa: E731
+    agree = dict(stocks=1, futures=1, vwap=1, breadth=1)
+    i = ask(**agree)
+    assert i.side is Side.LONG and i.ratio == pytest.approx(2) and i.tags["push"] > 0
+    assert ask(stocks=-1, futures=-1, vwap=-1, breadth=-1).side is Side.SHORT
+    assert ask(stocks=1, vwap=1, breadth=1) is None and ask(**{**agree, "futures": -1, "momentum": 1, "volume": 1, "frames": 1}) is None
+    o.w[KEYS.index("stocks")] = -1.0     # live results have shown that stock orders point the wrong way
+    assert ask(**agree) is None
 
 
 # -- the live scoreboard ---------------------------------------------------------------------------

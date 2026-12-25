@@ -82,6 +82,9 @@ class OrderFlow:
         side = Side(lean)
         if side * sum(odds.now.values()) < self.need or -side in (odds.now["futures"], odds.now["vwap"]):
             return None
+        p = odds.p if side > 0 else 1 - odds.p
+        if p < 0.5:
+            return None     # live results so far say that this evidence points the wrong way
         if now - self._last.get(side, -1e9) < self.rest:
             return None
         self._last[side] = now
@@ -90,7 +93,6 @@ class OrderFlow:
         gap = side * (price - swing) + 0.1 * atr5 if swing is not None else 0.0
         risk = gap if atr5 <= gap <= 2 * atr5 else 1.2 * atr5
         names = {k: n for k, n, *_ in EVIDENCE}
-        p = odds.p if side > 0 else 1 - odds.p
         why = [f"live odds {p:.0%}: " + ", ".join(f"{names[k].lower()} x{odds.multiplier(k):.2f}" for k, v in odds.now.items() if v == side)]
         lead = sorted(board.rows, key=lambda r: -side * r.weight * r.push5)[:3]
         why.append(("buying" if side > 0 else "selling") + " led by " + ", ".join(r.symbol for r in lead))

@@ -87,7 +87,7 @@ NIFTY alone gives one answer at a time, so proof would take weeks. Every 15 minu
 | Setup | Entry | Exit |
 | --- | --- | --- |
 | Day trend (NIFTY option) | Once a day from 9:50 AM to 2:15 PM: price on one side of VWAP, the 5m, 15m and 1h trends agreeing, and a day that is already trending | Stop 2 average 5-minute ranges, target 6, or 3:20 PM |
-| Order flow (NIFTY option) | Orders in the 50 stocks lean one way, at least four more pieces of live evidence agree than disagree, and neither VWAP nor futures orders disagree | 1:2 target, stop, 3:20 PM, or when stock and futures orders turn round |
+| Order flow (NIFTY option) | Orders in the 50 stocks lean one way, at least four more pieces of live evidence agree than disagree, neither VWAP nor futures orders disagree, and the live odds for that side are at least 50% | 1:2 target, stop, 3:20 PM, or when stock and futures orders turn round |
 | Stock block (stock option) | One of the top three stocks on either side. A burst of at least 2.5 times the usual trade leaves a price zone, then price moves out of it on the right side of VWAP with orders still coming | 1:2 target, stop behind the zone, 3:20 PM, or when momentum fades |
 
 Day trend comes from [the reel’s list](reel.md) and has 13 years of history behind it. The other two are on trial: one lot each, at most ₹2,000 lost on trial trades in a day, until 30 live results are in. After that they trade only if the evidence makes them worth their costs. The chart setups follow the same rule, without a trial.
@@ -361,7 +361,7 @@ Smaller targets win more often, up to the point where charges eat the win itself
 
 | Test | Result |
 | --- | --- |
-| 111 automatic tests | All pass |
+| 112 automatic tests | All pass |
 | Random prices, 4,800 made-up days per strategy | Every strategy averages zero before costs, within error. The code does not see the future |
 | Full day from history to orders with a pretend broker | Every unit bought was sold, and a stop was placed each time |
 | Recorded day replayed | Same trades as the first run |
