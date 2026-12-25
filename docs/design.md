@@ -11,7 +11,7 @@ The system is built and runs on demo prices and paper money. It has not yet been
 | What to trade | Buying NIFTY options and options on the 50 stocks | Loss is limited to the premium. Option selling needs margin beyond this capital |
 | Capital | ₹20,000 of paper money | One position at a time |
 | Risk | Up to 10% of capital per trade, 20% per day, three losing trades a day | Stops have room: never closer than one average 5-minute range |
-| Futures scalping | Futures supply the signal, and an option carries the trade | Charges fall from about 15 index points to about 2, and no futures margin is needed |
+| Futures scalping | The signal comes from NIFTY price and futures order flow; an option carries the trade | Charges fall from about 15 index points to about 2, and no futures margin is needed |
 | Closing auction | Paper only, at most ₹1,500 of premium | It cannot reach real money, whatever its results |
 | Footprint | Live from Upstox when a token is set, otherwise a labelled estimate from Groww | Can veto a failed-breakout trade, never open one |
 | Real orders | Locked until paper results reach 90% winning trades and a real profit | See “What unlocks real orders” |
