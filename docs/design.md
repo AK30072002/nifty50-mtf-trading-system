@@ -59,7 +59,7 @@ This is the main part of the system. It comes from videos 17 and 19, which show 
 
 `order push = (rupees bought − rupees sold) ÷ rupees that usually trade in the same minutes`
 
-- A trade counts as buying when it meets the seller’s price, and as selling when it meets the buyer’s price. Between the two, the last price change decides. The exchange does not publish the side, so every tool has to infer it this way.
+- A trade counts as buying when it meets the seller’s price, and as selling when it meets the buyer’s price. Between the two, the last price change decides. The live feed does not state the side, so it has to be inferred.
 - The usual trade comes from the last 20 or so trading days, minute by minute.
 - Stocks are ranked by push over 5 and 30 minutes and by which side of VWAP they are on.
 
@@ -95,7 +95,7 @@ These act on live prices, not on finished candles. The chart setups still trade,
 | [OrderFlowMap](https://github.com/Azhagesan-dev/OrderFlowMap) | Live order-flow chart for one symbol, needs OpenAlgo | No code used. It infers buying and selling in a similar way |
 | [fyers-websockets](https://github.com/marketcalls/fyers-websockets) | 50-level order book for NIFTY futures | No. It needs a Fyers account and covers orders waiting, not all 50 stocks |
 
-None of them ranks live orders across the 50 stocks and links them to NIFTY, so that part was written here.
+None of these three ranks live orders across the 50 stocks and links them to NIFTY, so that part was written here.
 
 ## Where the references conflict
 
@@ -353,7 +353,7 @@ Smaller targets win more often, up to the point where charges eat the win itself
 | Start-up on a stand-in for Upstox | Works |
 | Real Upstox or Groww account | Not tested yet |
 
-SEBI found that [87.7% of individual F&O traders lost money in FY26](https://www.businesstoday.in/markets/story/rs91685-cr-lost-88-of-individual-traders-lost-money-in-fy26-options-drove-92-of-losses-550474-2026-08-21). These strategies, as they stand, would have been part of that majority.
+SEBI found that [87.7% of individual F&O traders lost money in FY26](https://www.businesstoday.in/markets/story/rs91685-cr-lost-88-of-individual-traders-lost-money-in-fy26-options-drove-92-of-losses-550474-2026-08-21). The chart setups, as they stand, would have been part of that majority. The order-flow setups have no live results yet.
 
 ## Next steps
 
