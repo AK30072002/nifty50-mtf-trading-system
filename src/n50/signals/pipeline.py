@@ -13,7 +13,7 @@ ALL_STRATEGIES = ("mtf", "failed_breakout", "value_area_break", "opening_range",
 
 class SymbolPipeline:
     def __init__(self, symbol: str, segment: str = "CASH", strategies: tuple[str, ...] = ALL_STRATEGIES,
-                 min_ratio: float = 2.0, flow=None):
+                 min_ratio: float = 2.0, flow=None, rewards: dict[str, float] | None = None):
         self.symbol = symbol
         self.builder = CandleBuilder(symbol, segment)
         self.engines = {t.label: TimeframeEngine(symbol, t.label) for t in TIMEFRAMES}
@@ -21,8 +21,10 @@ class SymbolPipeline:
         self.confirm = Confirmation(self.engines, min_ratio)
         self.on = set(strategies)
         self.flow = flow
-        self.fb, self.va, self.orb = FailedBreakout(), ValueAreaBreak(), OpeningRange()
-        self.scalp, self.cas = Scalp(), ClosingAuction()
+        w = rewards or {}
+        self.fb, self.va = FailedBreakout(w.get("failed_breakout", 2.0)), ValueAreaBreak(w.get("value_area_break", 2.0))
+        self.orb, self.scalp = OpeningRange(w.get("opening_range", 2.0)), Scalp(w.get("scalp", 1.5))
+        self.cas = ClosingAuction()
         self.last_price: float | None = None
         self.last_ts: float = 0.0
 

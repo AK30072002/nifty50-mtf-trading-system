@@ -49,7 +49,7 @@ class Engine:
             on = cfg.strategies if s == "NIFTY" else tuple(x for x in cfg.strategies if x not in ("scalp", "closing_auction"))
             if s != "NIFTY" and not cfg.trade_stocks:
                 on = ()
-            self.runners[s] = Runner(SymbolPipeline(s, "CASH", on, cfg.min_ratio, self.flow if s == "NIFTY" else None), self.desk)
+            self.runners[s] = Runner(SymbolPipeline(s, "CASH", on, cfg.min_ratio, self.flow if s == "NIFTY" else None, cfg.rewards), self.desk)
         self.scorer = SignalScorer()
         self.record = TrackRecord()
         self.chain_view: ChainView | None = None

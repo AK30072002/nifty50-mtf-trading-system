@@ -46,6 +46,7 @@ class Settings:
     risk: Risk = field(default_factory=Risk)
     gate: Gate = field(default_factory=Gate)
     events: list[dict] = field(default_factory=list)
+    rewards: dict[str, float] = field(default_factory=dict)  # target size per strategy, in multiples of the stop
 
 
 def _fill(cls, d: dict):

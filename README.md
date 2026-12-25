@@ -2,7 +2,7 @@
 
 Signals, paper trading and backtesting for the NIFTY 50 index and its 50 companies, using the Groww Trading API. It buys NIFTY and stock options, works out entry, target and stop-loss, and shows everything on a dashboard that runs on your own computer.
 
-**Status: ready for the demo and for paper trading. Real orders are locked.** It has been tested on made-up prices only. It has not yet run against a real Groww account or real market history, so whether it makes money is unknown.
+**Status: not profitable. Real orders are locked.** On 12 years of real NIFTY prices it won 37% of its trades and lost ₹108 a trade after charges. See [docs/backtest.md](docs/backtest.md). Use it for the demo, research and paper trading only. It has not yet run against a real Groww account.
 
 The design, the rules taken from each reference video and the test results are in [docs/design.md](docs/design.md).
 
@@ -36,6 +36,7 @@ The dashboard opens at http://127.0.0.1:8050 after about half a minute. Prices a
 | `n50 backfill --days 730` | Downloads 1-minute NIFTY history (`--symbols all` adds the 50 stocks) |
 | `n50 backtest --walk` | Tests the strategies on that history, compares them with random entries, and shows what a higher win rate costs |
 | `n50 backtest --csv file.csv` | The same on your own 1-minute file |
+| `n50 backtest --minutes "folder/**/NIFTY.txt" --vix "folder/**/INDIAVIX.txt"` | Many years of minute files, scaled to today's index level |
 | `n50 paper` | Real prices, ₹20,000 of paper money |
 | `n50 replay 2027-01-04` | Runs a recorded day again, price by price |
 | `n50 report` | Paper results, and what is still missing before real orders unlock |

@@ -28,6 +28,10 @@ min_days = 30
 min_profit_factor = 1.2
 max_drawdown_share = 0.25
 
+# Target size per strategy, in multiples of the stop. The defaults are 2.0, and 1.5 for scalps.
+# [rewards]
+# value_area_break = 2.0
+
 # Times when no new trade may open. Add RBI policy days, the Budget and company results.
 # [[events]]
 # day = 2027-02-05

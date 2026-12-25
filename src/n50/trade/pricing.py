@@ -44,7 +44,7 @@ class ModelOptions:
     def __init__(self, iv: float = 0.14, stock_iv: float = 0.24, rate: float = 0.06):
         self.iv, self.stock_iv, self.rate = iv, stock_iv, rate
 
-    def vol(self, underlying: str) -> float:
+    def vol(self, underlying: str, now: float) -> float:
         return self.iv if underlying == "NIFTY" else self.stock_iv
 
     def chain(self, underlying: str, spot: float, now: float) -> list[Contract]:
@@ -62,14 +62,15 @@ class ModelOptions:
                 e = monthly_expiry(e + timedelta(days=1))
         x = expiry_ts(e)
         mid = round(spot / step) * step
+        vol = self.vol(underlying, now)
         out = []
         for i in range(-12, 13):
             k = mid + i * step
             for call in (True, False):
-                g = black_scholes(spot, k, (x - now) / YEAR, self.rate, self.vol(underlying), call)
+                g = black_scholes(spot, k, (x - now) / YEAR, self.rate, vol, call)
                 c = Contract(f"{underlying} {e:%d %b} {k:g} {'CE' if call else 'PE'}", underlying, k, call, x, lot,
                              g.price, oi=1_500_000 * 2.718 ** (-0.02 * i * i) * (1.3 if (i > 0) == call else 0.7),
-                             iv=self.vol(underlying), delta=g.delta, gamma=g.gamma)
+                             iv=vol, delta=g.delta, gamma=g.gamma)
                 c.bid, c.ask = self._spread(g.price, underlying)
                 out.append(c)
         return out
@@ -80,5 +81,5 @@ class ModelOptions:
         return max(0.05, p - half), p + half
 
     def quote(self, c: Contract, spot: float, now: float) -> tuple[float, float]:
-        p = black_scholes(spot, c.strike, (c.expiry - now) / YEAR, self.rate, self.vol(c.underlying), c.call).price
+        p = black_scholes(spot, c.strike, (c.expiry - now) / YEAR, self.rate, self.vol(c.underlying, now), c.call).price
         return self._spread(p, c.underlying)

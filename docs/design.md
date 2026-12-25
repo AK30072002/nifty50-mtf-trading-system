@@ -2,7 +2,7 @@
 
 25 December 2026
 
-The system is built and runs on demo prices and paper money. It has not yet been connected to a real Groww account, and real orders are locked.
+The system is built and runs on demo prices and paper money. On 12 years of real NIFTY prices it lost ₹108 a trade after charges ([backtest results](backtest.md)), so real orders stay locked. It has not yet been connected to a real Groww account.
 
 ## Decisions made
 
@@ -291,21 +291,23 @@ Smaller targets win more often, up to the point where charges eat the win itself
 
 | Test | Result |
 | --- | --- |
-| 63 automatic tests | All pass |
+| 69 automatic tests | All pass |
 | Random prices, 4,800 made-up days per strategy | Every strategy averages zero before costs, within error. The code does not see the future |
 | Full day from history to orders with a pretend broker | Every unit bought was sold, and a stop was placed each time |
 | Recorded day replayed | Same trades as the first run |
-| Real Groww account, real market history | Not tested yet |
+| Real NIFTY history, 2011 to February 2023 | Loses money: 3,821 trades, 37% won, −₹108 a trade after charges |
+| The same with the 50-stock check, 2017 to 2023 | 543 trades, 40% won, +₹23 a trade; too close to zero to call a profit |
+| 45 stocks, 2017 to 2023 | Signals no better than a random direction |
+| Real Groww account | Not tested yet |
 
-SEBI found that [87.7% of individual F&O traders lost money in FY26](https://www.businesstoday.in/markets/story/rs91685-cr-lost-88-of-individual-traders-lost-money-in-fy26-options-drove-92-of-losses-550474-2026-08-21). Whether these strategies have any edge on real NIFTY prices is unknown until they are run on real history.
+SEBI found that [87.7% of individual F&O traders lost money in FY26](https://www.businesstoday.in/markets/story/rs91685-cr-lost-88-of-individual-traders-lost-money-in-fy26-options-drove-92-of-losses-550474-2026-08-21). These strategies, as they stand, would have been part of that majority.
 
 ## Next steps
 
 1. Run the demo and look at the dashboard.
-2. Subscribe to the Groww API, fill in `.env` and run `n50 check`.
-3. Download history, then read the backtest, the random-direction comparison and the walk-forward result.
-4. Paper trade for at least 30 trading days.
-5. Look at a static IP only if the lock opens.
+2. Test the value-area strategy with real footprint data, the most promising lead so far.
+3. Pay for the Groww API only when there is a rule worth paper trading.
+4. Look at a static IP only if the lock opens.
 
 ## Sources
 

@@ -114,11 +114,41 @@ def do_backfill(cfg: Settings, a) -> None:
     print(f"Saved {sum(map(len, got.values())):,} one-minute candles for {len(got)} symbols in {cfg.data_dir / 'candles'}")
 
 
+def _long_backtest(cfg: Settings, a) -> None:
+    """Many years of minute files, in blocks scaled to today's index level."""
+    from glob import glob
+
+    from .research.backtest import Result, run
+    from .research.history import VixOptions, blocks, read_minutes
+    from .research.study import by_strategy, summarise
+
+    files = sorted(glob(a.minutes, recursive=True))
+    print(f"Reading {len(files)} files...")
+    candles = read_minutes(files, a.symbol, a.label)
+    if not candles:
+        sys.exit("No usable minutes in those files.")
+    options = VixOptions(read_minutes(sorted(glob(a.vix, recursive=True)), "VIX", a.label)) if a.vix else None
+    trades = []
+    for cut, part in blocks(candles):
+        trades += [t for t in run(part, cfg, options, symbol=a.symbol).trades if t.entry_ts >= cut]
+        print(f"  tested up to {ist_date(part[-1].start)}: {len(trades)} trades", end="\r")
+    if not trades:
+        sys.exit("\nNo trades. The test needs more than 120 trading days, because the first 120 only warm the signals up.")
+    print(f"\n\n{a.symbol}, {trades[0].day} to {trades[-1].day}, scaled to today's index level")
+    print(f"Option prices come from a model{' that follows India VIX' if options else ''}. The 50-stock, news and order-flow filters are not applied.\n")
+    groups = by_strategy(Result(trades, [], {}, 0, cfg.risk.capital))
+    groups += [summarise(y, [t for t in trades if t.day[:4] == y]) for y in sorted({t.day[:4] for t in trades})]
+    for s in groups:
+        print(f"{s.name:<18}{s.trades:>6} trades  won {s.win_rate:>4.0%}  ₹{s.net:>7,.0f} a trade ({s.net_lo:,.0f} to {s.net_hi:,.0f})  {s.verdict}")
+
+
 def do_backtest(cfg: Settings, a) -> None:
     from .research.backtest import run
     from .research.study import by_strategy, coin_flip, tradeoff, walk_forward
     from .store import CandleStore
 
+    if a.minutes:
+        return _long_backtest(cfg, a)
     candles = CandleStore.from_csv(a.csv, a.symbol) if a.csv else CandleStore(cfg.data_dir).load(a.symbol)
     if not candles:
         sys.exit("No history found. Run `n50 backfill` first, or pass --csv with your own file.")
@@ -289,6 +319,9 @@ def main(argv: list[str] | None = None) -> None:
     s.set_defaults(fn=do_backtest)
     s.add_argument("--symbol", default="NIFTY")
     s.add_argument("--csv", default=None, help="1-minute history in a CSV file")
+    s.add_argument("--minutes", default=None, help='pattern for many minute files, such as "data/**/NIFTY.txt"')
+    s.add_argument("--vix", default=None, help="the same for India VIX, used for option prices")
+    s.add_argument("--label", choices=("start", "end"), default="end", help="whether a file stamps each minute with its start or its end")
     s.add_argument("--walk", action="store_true", help="also run the walk-forward test (slower)")
     for out in (sys.stdout, sys.stderr):
         if hasattr(out, "reconfigure"):
