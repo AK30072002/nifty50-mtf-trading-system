@@ -28,7 +28,7 @@ const cls = x => x > 0 ? "up" : x < 0 ? "down" : "dim";
 const T = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false });
 const D = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
 const at = t => T.format(new Date(t * 1000)), day = t => D.format(new Date(t * 1000));
-const NAMES = { day_trend: "Day trend", momentum: "Momentum", order_flow: "Order flow", stock_block: "Stock block", mtf: "Multi-timeframe", failed_breakout: "Failed breakout", value_area_break: "Value-area break", opening_range: "Opening range", scalp: "Scalp", closing_auction: "Closing auction" };
+const NAMES = { swing: "15m setup, 5m entry", step_scalp: "5m setup, 1m entry", pullback: "Pullback trade", day_trend: "Day trend", momentum: "Momentum", order_flow: "Order flow", stock_block: "Stock block", mtf: "Multi-timeframe", failed_breakout: "Failed breakout", value_area_break: "Value-area break", opening_range: "Opening range", scalp: "Scalp", closing_auction: "Closing auction" };
 const nm = k => k.endsWith("_waited") ? `${nm(k.slice(0, -7))}, while waiting` : NAMES[k] || k;
 const sidePill = x => x ? h("span", { class: "pill " + (x === "LONG" ? "up" : "down") }, x === "LONG" ? "▲ Long" : "▼ Short") : null;
 const trend = t => t === "up" ? h("span", { class: "up" }, "▲ Up") : t === "down" ? h("span", { class: "down" }, "▼ Down") : h("span", { class: "dim" }, "Sideways");
@@ -114,7 +114,7 @@ const kv = (...p) => h("dl", {}, p.filter(Boolean).map(([k, v]) => [h("dt", {}, 
 function tradeCard(p) {
   return h("div", { class: "card" }, h("h3", {}, h("span", {}, p.contract), h("span", { class: cls(p.net) }, rs(p.net))),
     kv(["Why", nm(p.strategy)], ["Direction", sidePill(p.side)], ["Lots", `${p.lots} (${p.qty} units)`], ["Premium", `${num(p.premium_in)} → ${num(p.premium_now)}`],
-      ["Stop / target", `${num(p.stop, N1)} / ${num(p.target, N1)}`], ["Price now", num(p.spot, N1)], ["Planned loss at stop", rs(p.planned_loss)], ["Out by", at(p.exit_by)],
+      ["Stop / target", `${num(p.stop, N1)} / ${num(p.target, N1)}`], ["Price now", num(p.spot, N1)], ["Planned loss at stop", rs(p.planned_loss)], ["Out by", (p.exit_by - p.entry_ts > 72000 ? day(p.exit_by) + ", " : "") + at(p.exit_by)],
       ...(p.plan.win === undefined ? [] : [["Chance of a profit", pct(p.plan.win)], ["Average result expected", rs(p.plan.average)], ["Worst 1 in 20, on average", rs(-p.plan.worst)], p.plan.trial ? ["Kind", "Trial: edge not proven"] : ["Sensible from capital of", rs(p.plan.capital_needed)]]),
       p.odds && ["By chance alone: target / stop", `${pct(p.odds.target)} / ${pct(p.odds.stop)}`]));
 }
@@ -143,9 +143,9 @@ function drawEquity(e) {
 
 const pick = x => h("button", { class: "link", title: `Show the ${x} chart`, onclick: () => { sym = x; $("symbol").value = x; loop(); scrollTo({ top: 0 }); } }, x);
 
-function drawOdds(o, q) {
+function drawOdds(o, q, steps) {
   const up = o.p, s = o.score, lead = Math.max(up, 1 - up), side = up >= .5 ? "up" : "down";
-  put("odds", q ? h("p", { style: "margin:0 0 8px" }, "NIFTY is ", h("strong", { class: q.side ? (q.side > 0 ? "up" : "down") : "dim" }, q.text), `. Range ${N0.format(q.low)} to ${N0.format(q.high)}; ${pct(q.straight)} of the last hour’s ground was progress.`) : null,
+  put("odds", steps ? h("p", { style: "margin:0 0 8px" }, h("strong", {}, "Timeframes: "), steps + ".") : null, q ? h("p", { style: "margin:0 0 8px" }, "NIFTY is ", h("strong", { class: q.side ? (q.side > 0 ? "up" : "down") : "dim" }, q.text), `. Range ${N0.format(q.low)} to ${N0.format(q.high)}; ${pct(q.straight)} of the last hour’s ground was progress.`) : null,
     h("div", { class: "big " + (lead < .53 ? "dim" : side) }, lead < .53 ? "Even" : `${pct(lead)} ${side}`),
     h("div", { class: "oddsbar" }, h("div", { style: `flex:${up};background:var(--up)` }), h("div", { style: `flex:${1 - up};background:var(--down)` })),
     h("div", { class: "ends" }, h("span", {}, `Up ${pct(up)}`), h("span", {}, `Down ${pct(1 - up)}`)),
@@ -189,7 +189,7 @@ function drawFlow(f, v) {
   put("prints", f.prints.length ? f.prints.slice(0, 10).map(p => h("div", { class: "ev" }, h("span", { class: "dim" }, at(p.ts)), h("span", {}, h("strong", {}, p.symbol), h("span", { class: p.side > 0 ? "up" : "down" }, p.side > 0 ? " ▲ bought " : " ▼ sold "), cr(p.value).slice(1), ` at ${num(p.price)}`))) : none("None yet."));
 }
 
-const status = x => x.name === "closing_auction" ? "Paper only" : x.name.endsWith("_waited") ? "Followed only" : x.benched ? "Watch only" : x.name === "day_trend" ? "Trading" : ["momentum", "order_flow", "stock_block"].includes(x.name) ? (x.n < 30 ? "On trial, one lot" : "Trading if worth it") : "Trading if worth it";
+const status = x => x.name === "closing_auction" ? "Paper only" : x.name.endsWith("_waited") ? "Followed only" : x.benched ? "Watch only" : x.name === "day_trend" ? "Trading" : ["swing", "step_scalp", "pullback", "momentum", "order_flow", "stock_block"].includes(x.name) ? (x.n < 30 ? "On trial, one lot" : "Trading if worth it") : "Trading if worth it";
 
 function drawVol(v) {
   const f = v.forecast, i = v.implied;
@@ -218,7 +218,7 @@ function draw(v) {
   $("price").textContent = num(v.price);
   if (v.price && v.prev_close) { const d = v.price - v.prev_close; $("chg").textContent = `${d > 0 ? "▲" : "▼"} ${sgn(d)} (${sgn(100 * d / v.prev_close)}%)`; $("chg").className = cls(d); }
   $("fut").textContent = (v.future ? `Future ${num(v.future, N1)}` : "") + (v.vix ? `  VIX ${num(v.vix, N1)}` : "");
-  drawOdds(v.chance, v.pace); drawVol(v.vol); drawOrderTest(v.ordertest); drawFlow(v.flow, v); drawScores(v.scores);
+  drawOdds(v.chance, v.pace, v.steps); drawVol(v.vol); drawOrderTest(v.ordertest); drawFlow(v.flow, v); drawScores(v.scores);
   $("banner").hidden = !v.halted; $("banner").textContent = v.halted ? `No new trades: ${v.halted}.` : "";
   $("stop").textContent = v.halted === "stopped by you" ? "Allow new trades" : "Stop new trades"; $("stop").dataset.on = v.halted === "stopped by you" ? "1" : "";
   if ($("symbol").options.length < 2 && v.stocks.length) { put("symbol", ["NIFTY", ...v.stocks.map(x => x.symbol).sort()].map(x => h("option", { value: x }, x))); $("symbol").value = sym; }
@@ -246,22 +246,37 @@ function draw(v) {
   if (b) { const m = Math.max(.2, ...b.sectors.map(x => Math.abs(x[1]))); put("sectors", b.sectors.map(([k, x]) => h("div", { class: "hb" }, h("span", {}, k), h("div", { class: "t" }, h("i", { style: `${x >= 0 ? "left:50%;border-radius:0 4px 4px 0" : "right:50%;border-radius:4px 0 0 4px"};width:${50 * Math.abs(x) / m}%;background:var(${x >= 0 ? "--up" : "--down"})` })), h("span", {}, sgn(x) + "%")))); }
 
   put("trades", v.trades.length ? table([["When"], ["Contract"], ["Strategy"], ["Lots", 1], ["Premium", 1], ["Closed by"], ["Charges", 1], ["Net", 1]], v.trades.map(t => h("tr", {}, h("td", {}, `${day(t.entry_ts)} ${at(t.entry_ts)}–${at(t.exit_ts)}`), h("td", {}, t.contract), h("td", {}, nm(t.strategy)), h("td", { class: "n" }, t.lots), h("td", { class: "n" }, `${num(t.premium_in)} → ${num(t.premium_out)}`), h("td", {}, t.reason), h("td", { class: "n" }, rs(t.costs)), h("td", { class: "n " + cls(t.net) }, rs(t.net))))) : [h("tbody", {}, h("tr", {}, h("td", { class: "dim" }, "No closed trades yet.")))]);
-  const word = { idea: "Setup found", skip: "Not taken", open: "Opened", close: "Closed", error: "Error", alert: "Alert" };
+  const word = { idea: "Setup found", skip: "Not taken", open: "Opened", close: "Closed", error: "Error", alert: "Alert", hold: "Overnight" };
   put("events", v.events.map(e => h("div", { class: "ev" }, h("span", { class: "dim" }, at(e.ts)), h("span", {}, h("strong", {}, word[e.kind] || e.kind), ` ${e.contract || e.symbol || ""}${e.side && !e.contract ? (e.side === "LONG" ? " long" : " short") : ""}${e.strategy ? ", " + nm(e.strategy).toLowerCase() : ""}`, e.why || e.reason ? h("span", { class: "dim" }, `: ${e.why || e.reason}`) : "", e.net !== null && e.net !== undefined && e.kind === "close" ? h("span", { class: cls(e.net) }, ` ${rs(e.net)}`) : ""))));
   put("news", v.news.length ? v.news.map(n => h("div", { class: "ev" }, h("span", { class: "dim" }, at(n.seen)), h("span", {}, n.title, h("span", { class: "dim" }, ` ${n.symbols.join(", ")}, ${n.source}, score ${sgn(n.score)}`)))) : none("No news matched the 50 stocks or the index."));
   put("status", Object.entries(v.status).map(([k, x]) => h("div", { class: "ev", style: "grid-template-columns:140px 1fr" }, h("span", { class: "dim" }, k), h("span", {}, x))));
 
-  const a = v.approval; $("approval").hidden = !a;
+  const a = v.approval, o = v.hold; $("approval").hidden = !a && !o;
+  if (o && !a) put("approval", h("h2", { id: "ap-title" }, "Hold this trade overnight?"),
+    h("p", { class: "note" }, `It is ${o.ahead} stop distances ahead and ${N0.format(o.to_go)} points from its target. The 1-hour trend is still ${o.trends["1h"]}, the 4-hour trend ${o.trends["4h"]}. Without your answer it is closed at ${at(o.until)}.`),
+    kv(["Option", o.contract], ["Result now", rs(o.net)], ["Expires", o.expiry], ["Would stay until", `${o.next_day}, 3:20 PM`], ["Answer within", Math.max(0, Math.round((o.until - v.now) / 60)) + " min"]),
+    h("p", { class: "note" }, "Bad news after the close can open the market beyond the stop, so the loss can be larger than planned. The option also loses time value overnight.", o.bad_news.length ? ` News against it today: ${o.bad_news.join("; ")}.` : ""),
+    h("div", { class: "acts" }, h("button", { onclick: () => post(`/api/hold/${o.id}?yes=true`).then(loop) }, "Hold overnight"), h("button", { onclick: () => post(`/api/hold/${o.id}?yes=false`).then(loop) }, "Close today")));
   if (a) put("approval", h("h2", { id: "ap-title" }, "Send this real order?"), kv(["Buy", a.contract], ["Quantity", `${a.qty} units`], ["Limit price", num(a.premium_in)], ["Cost", rs(a.premium_in * a.qty)], ["Loss at stop", rs(a.planned_loss)], ["Answer within", Math.max(0, Math.round(a.until - Date.now() / 1000)) + " s"]),
     h("div", { class: "acts" }, h("button", { onclick: () => post(`/api/approve/${a.id}?yes=true`) }, "Send order"), h("button", { onclick: () => post(`/api/approve/${a.id}?yes=false`) }, "Skip")));
 }
 
+const TITLE = document.title;
+let asked = null, turn = 0;
+function call(o) {                              // a question with a deadline must also reach a tab in the background
+  document.title = o ? "❗ Hold overnight? " + TITLE : TITLE;
+  if (o && asked !== o.id && "Notification" in window && Notification.permission === "granted") new Notification("Hold this trade overnight?", { body: `${o.contract}, ${rs(o.net)}. Without an answer it is closed at ${at(o.until)}.` });
+  asked = o ? o.id : null;
+}
+document.addEventListener("click", () => { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission(); }, { once: true });
+
 async function loop() {
-  if (busy || document.hidden) return;
+  if (busy) return;
+  if (document.hidden) { if (turn++ % 10 === 0) try { call((await (await fetch("/api/state")).json()).hold); } catch { /* shown when the tab is open again */ } return; }
   busy = true;
   try {
     const v = await (await fetch("/api/state")).json();
-    draw(v);
+    draw(v); call(v.hold);
     if (!v.loading) { const r = await (await fetch(`/api/symbol/${encodeURIComponent(sym)}?tf=${tf}`)).json(); if (r.chart) { drawTimeframes(r.timeframes); drawChart(r.chart, r.timeframes.find(x => x.tf === tf)); } }
   } catch (e) { $("banner").hidden = false; $("banner").textContent = "The dashboard lost contact with the program. Check the terminal window."; console.error(e); }
   busy = false;

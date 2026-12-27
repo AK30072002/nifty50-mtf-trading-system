@@ -82,7 +82,27 @@ The 50 results should add up to roughly NIFTY’s own move. The dashboard shows 
 
 NIFTY alone gives one answer at a time, so proof would take weeks. Every 15 minutes the system also checks all 50 stocks: did those with net buying rise more than NIFTY explains, and those with net selling fall more? Taking out each stock’s usual share of NIFTY’s move (its beta) leaves many more independent answers.
 
-**First question: is NIFTY going anywhere?**
+**The base: every trade climbs down the timeframes**
+
+All on candles that are still forming.
+
+| Step | Timeframe | Question |
+| --- | --- | --- |
+| Trend | 1 hour and 4 hours | Up, down or sideways? With a trend, only trades that go with it. Sideways, only from the edge of the range back inside |
+| Setup | 15 minutes | Sweep, fair value gap, order block, pullback to the average, a level that holds, or a range that breaks. One is enough with a trend, sideways two must agree |
+| Entry | 5 minutes | Price breaks the previous 5-minute candle our way, and the live orders of the 50 stocks or the future are behind it |
+
+- **15m setup, 5m entry** is the main trade. Its target is a level of the 1- or 4-hour chart and may be days away.
+- **5m setup, 1m entry** steps in when the 5 minutes have not confirmed for a quarter of an hour. Half the risk, at most 90 minutes.
+- **Pullback trade**: while the 15 minutes run far ahead of their average and the 5 minutes turn, a small trade against them back to the average. Two fifths of the risk, at most an hour. It may stand beside an open main trade.
+
+Day trend, momentum and stock block may trade too, but only when the 1-hour trend agrees and the 4-hour trend is not against them. Order flow and the older chart setups are scored on live prices without trading. `account` in the settings changes that.
+
+**Overnight only with your yes**
+
+Every trade is closed by 3:20 PM. From 3:00 PM the page asks about a main trade that is at least half a stop distance ahead, with the 1-hour trend intact, the target not reached, and an option that does not end that day. It shows the result, what is left to the target, and news against the trade. With your yes it stays until 3:20 PM of the next trading day, and you are asked again. Without an answer it is closed. News after the close can open the market beyond the stop, so a held trade can lose more than planned.
+
+**Is NIFTY going anywhere?**
 
 Before a trade the system reads the pace on the live price: how much of the ground covered in the last hour was real progress, and whether price has left the range of the last 90 minutes.
 

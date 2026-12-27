@@ -23,8 +23,9 @@ from ..market.model import ClosedCandle, Side
 from ..trade.value import push_from
 from .idea import Idea
 from .pace import Pace
+from .steps import NAMES as STEPS
 
-LIVE = ("momentum", "order_flow", "stock_block")
+LIVE = (*STEPS, "momentum", "order_flow", "stock_block")
 OWN_RULES = ("day_trend", *LIVE)     # these bring their own confirmation
 
 

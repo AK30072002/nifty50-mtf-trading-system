@@ -19,17 +19,18 @@ from ..context.odds import LiveOdds, gather
 from ..context.options import ChainView, read_chain
 from ..context.tape import FlowBoard, Tape
 from ..context.volatility import VolForecast
-from ..market.clock import hours_for, in_session, is_trading_day, ist_date, to_ist
+from ..market.clock import hours_for, in_session, is_trading_day, ist_date, next_trading_day, to_ist
 from ..market.model import TIMEFRAMES, ClosedCandle, Side, Tick
 from ..market.universe import members
 from ..research.ordertest import OrderTest
-from ..research.scoreboard import Scoreboard
+from ..research.scoreboard import Scoreboard, typical_cost
 from ..research.scoring import SignalScorer
 from ..risk.gate import evaluate
 from ..risk.probability import TrackRecord, path_odds, wilson
 from ..signals.idea import Idea
 from ..signals.live import LIVE, OWN_RULES, DayTrend, Momentum, OrderFlow, StockBlock
 from ..signals.pace import Pace, pace
+from ..signals.steps import NAMES as STEPS, Now, Steps, view
 from ..signals.pipeline import SymbolPipeline
 from ..store import Journal
 from ..trade.desk import Desk, Position
@@ -67,6 +68,9 @@ class Engine:
         self.scores = Scoreboard(cfg.bench_after, proven=("day_trend",))
         self.scores.on_result = lambda s, day, r: journal.score(self.mode, s, day, r)
         self.day_trend, self.momentum, self.order_flow, self.stock_block = DayTrend(), Momentum(), OrderFlow(), StockBlock()
+        self.steps = Steps()
+        self.hold_ask: dict | None = None        # the question whether a trade may stay overnight
+        self._hold_said: set[tuple[int, str]] = set()
         self._bars: dict[int, list[float]] = {}   # NIFTY futures volume per minute: [bought, sold]
         self.live_since: float | None = None
         self.runners: dict[str, Runner] = {}
@@ -124,6 +128,42 @@ class Engine:
             return False
         self._approved = yes
         self._approval_answer.set()
+        return True
+
+    # -- overnight --------------------------------------------------------------------
+    def _ask_to_hold(self, now: float) -> None:
+        """From 3:00 to 3:20 PM: a swing trade that is ahead, with its trend intact and its target not reached, may stay only if you say yes.
+        Without an answer it is closed. The stop cannot protect against a gap at the open, so the news is shown beside the question."""
+        self.hold_ask = None
+        d, flat = ist_date(now), self.desk._at(now, self.cfg.risk.flat_by)
+        if not flat - 1200 <= now < flat or self.desk.broker is not None:
+            return
+        n = self.runners["NIFTY"].pipe
+        for p in self.desk.open:
+            i, spot = p.idea, self.desk.last.get(p.idea.symbol, p.entry_spot)
+            ahead = i.side * (spot - p.entry_spot) / (i.risk or 1.0)
+            way = "up" if i.side > 0 else "down"
+            trends = {k: n.engines[k].trend(spot) for k in ("15m", "1h", "4h")}
+            if i.strategy != "swing" or p.exit_by > flat or (p.id, str(d)) in self._hold_said or ist_date(p.contract.expiry) <= d or ahead < 0.5 or trends["1h"] != way or trends["15m"] not in (way, "sideways"):
+                continue
+            until = next_trading_day(d)
+            news = [x for x in self.news.items.values() if now - x.seen < 86400 and (not x.symbols or "NIFTY" in x.symbols)]
+            self.hold_ask = {**self.desk.describe(p, spot, now), "until": flat, "to_go": round(i.side * (i.target - spot)), "ahead": round(ahead, 1), "trends": trends,
+                             "next_day": until.strftime("%A %d %B"), "expiry": ist_date(p.contract.expiry).strftime("%d %B"),
+                             "bad_news": [x.title for x in sorted(news, key=lambda x: i.side * x.score)[:2] if i.side * x.score < -0.2]}
+            return
+
+    def answer_hold(self, position_id: int, yes: bool) -> bool:
+        now = self.now()
+        p = next((x for x in self.desk.open if x.id == position_id), None)
+        if p is None or self.hold_ask is None or self.hold_ask["id"] != position_id:
+            return False
+        self._hold_said.add((p.id, str(ist_date(now))))
+        self.hold_ask = None
+        if yes:
+            self.desk.hold(p, now)
+            self.journal.save_open(self.mode, self.desk.open)
+        self._event("hold", {**self.desk._idea(p.idea), "contract": p.contract.symbol, "why": f"held overnight until {to_ist(p.exit_by):%d %b, %H:%M}, as you said" if yes else "not held overnight, as you said"})
         return True
 
     def approve(self, p: Position, wait: float = 20.0) -> bool:
@@ -284,6 +324,7 @@ class Engine:
             if ones and ones[-1].end != before:
                 self._minute(s, ones[-1])
         self._live(now)
+        self._ask_to_hold(now)
         self.desk.on_clock(now)
         why = None
         broken = getattr(self.desk.broker, "broken", None)
@@ -317,7 +358,9 @@ class Engine:
             i = p.idea
             if now - p.entry_ts < 120:
                 continue
-            if i.strategy == "order_flow" and self.order_flow.faded(i.side, self.odds):
+            if i.strategy == "swing" and all(n.engines[k].trend(self.board.nifty) == ("down" if i.side > 0 else "up") for k in ("15m", "1h")):
+                self.desk.request_exit("NIFTY", i.side, "the 15m and 1h trend turned", "swing")
+            elif i.strategy == "order_flow" and self.order_flow.faded(i.side, self.odds):
                 self.desk.request_exit("NIFTY", i.side, "the orders turned round", "order_flow")
             elif i.strategy == "stock_block" and self.stock_block.faded(now, i.side, self.board.tapes[i.symbol]):
                 self.desk.request_exit(i.symbol, i.side, "momentum faded", "stock_block")
@@ -331,6 +374,8 @@ class Engine:
             live = tuple(n.engines[k].trend(self.board.nifty) for k in ("5m", "15m", "1h"))      # with the price now, not the last close
             i = self.day_trend.look(now, self.board.nifty, atr, over, live, n.levels.minutes)
             new += [i] if i else []
+        if "swing" in self.cfg.strategies and hours_for(ist_date(now)).open + 1800 <= now <= hours_for(ist_date(now)).open + 19800:
+            new += [i for i in self.steps.look(self._now(now)) if i.strategy in self.cfg.strategies]
         if "momentum" in self.cfg.strategies:
             i = self.momentum.look(now, self.board.nifty, atr, over, self._pace("NIFTY", now), self.odds)
             new += [i] if i else []
@@ -350,6 +395,16 @@ class Engine:
                 self.scores.add(i)
             self.desk.submit(i, now)
 
+    def _now(self, now: float) -> Now:
+        """NIFTY on every timeframe with the candles still forming, the prices that matter, and where live orders point."""
+        p, price = self.runners["NIFTY"].pipe, self.board.nifty
+        lv, cv = p.levels, self.chain_view
+        marks = [(x, t) for x, t in ((lv.prev_high, "yesterday's high"), (lv.prev_low, "yesterday's low"), (lv.or_high, "the opening range high"), (lv.or_low, "the opening range low"),
+                                     (lv.prev_area.high if lv.prev_area else None, "yesterday's value area high"), (lv.prev_area.low if lv.prev_area else None, "yesterday's value area low"),
+                                     (cv.call_wall if cv else None, "the largest call strike"), (cv.put_wall if cv else None, "the largest put strike")) if x]
+        tf = {k: view(p.engines[k], p.builder.running.get(k), now) for k in ("1m", "5m", "15m", "1h", "4h")}
+        return Now(now, price, tf, marks, self._pace("NIFTY", now), self.odds.now["stocks"], self.odds.now["futures"], typical_cost("NIFTY", price))
+
     def _pace(self, symbol: str, now: float) -> Pace | None:
         p = self.runners[symbol].pipe
         today = p.levels.minutes
@@ -359,7 +414,14 @@ class Engine:
 
     def _wait(self, i: Idea, now: float) -> str | None:
         """The reason to wait, if there is one. Setups that go with a move need one. Setups that go back into a range need its edge, and nothing running against them."""
-        if i.strategy in ("day_trend", "momentum") or i.paper_only:
+        if i.strategy in STEPS or i.paper_only:
+            return None                                # they ask that themselves
+        n = self.runners[i.symbol].pipe
+        way, against = ("up", "down") if i.side > 0 else ("down", "up")
+        big = [n.engines[k].trend(n.last_price) if n.last_price else "sideways" for k in ("1h", "4h")]
+        if against in big or (i.strategy in ("day_trend", "momentum", "stock_block") and big[0] != way):
+            return f"wait: the base does not agree, 1h {big[0]}, 4h {big[1]}"
+        if i.strategy in ("day_trend", "momentum"):
             return None                                # they ask for a moving market themselves
         q = self._pace(i.symbol, now)
         if q is None or q.runs(i.side):
@@ -374,6 +436,8 @@ class Engine:
         bench = self.scores.benched(w.strategy)
         if bench:
             return False, bench
+        if self.cfg.account and w.strategy not in self.cfg.account:
+            return False, "scored only: trades come through the 1h/4h, 15m and 5m base"
         why = self._wait(w, self.now())
         if why:
             return False, why
@@ -533,7 +597,7 @@ class Engine:
                   for i in sorted(tuple(self.news.items.values()), key=lambda i: -i.seen)[:12]],
             flow=self._flow_view(), chance=dict(p=self.odds.p, table=self.odds.table(), score=self.odds.score(),
                                                 testing=self.odds.bet is not None),
-            pace=self._pace_view(now), scores=self.scores.table(), vol=self._vol_view(now), ordertest=self.order_test.view(),
+            pace=self._pace_view(now), steps=self.steps.now if in_session(now) else None, hold=self.hold_ask, scores=self.scores.table(), vol=self._vol_view(now), ordertest=self.order_test.view(),
             open=[{**d.describe(p, prices[p.idea.symbol], now), "odds": self._odds(p, now)} for p in d.open],
             waiting=[d._idea(w) for w in d.waiting], events=list(self.events)[:30],
             trades=[{k: getattr(t, k) for k in ("id", "symbol", "strategy", "side", "contract", "lots", "entry_ts", "exit_ts", "premium_in",

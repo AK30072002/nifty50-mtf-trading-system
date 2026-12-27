@@ -81,4 +81,8 @@ def make_app(engine: Engine, port: int) -> FastAPI:
     def approve(position_id: int, yes: bool):
         return {"ok": engine.answer(position_id, yes)}
 
+    @app.post("/api/hold/{position_id}")
+    def hold(position_id: int, yes: bool):
+        return {"ok": engine.ask(lambda: engine.answer_hold(position_id, yes))}
+
     return app

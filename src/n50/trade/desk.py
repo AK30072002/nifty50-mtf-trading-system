@@ -12,7 +12,7 @@ from typing import Callable
 
 from ..config import Settings
 from ..context.options import YEAR, Contract, black_scholes, pick_option
-from ..market.clock import hours_for, ist_date, to_ist
+from ..market.clock import hours_for, ist_date, next_trading_day, to_ist
 from ..market.model import Side
 from ..risk.costs import OPTIONS, round_trip
 from ..signals.idea import Idea
@@ -117,14 +117,14 @@ class Desk:
         elif idea.atr and idea.risk < floor:
             idea.stop = idea.entry - idea.side * floor  # target belongs to the 1-hour setup and stays
         self.emit("idea", self._idea(idea))
-        if idea.ratio + 1e-9 < (1.5 if idea.strategy == "scalp" else self.cfg.min_ratio):
+        if idea.ratio + 1e-9 < {"scalp": 1.5, "step_scalp": 1.2, "pullback": 1.2}.get(idea.strategy, self.cfg.min_ratio):
             return self._skip(idea, f"reward-to-risk {idea.ratio:.2f} is too low once the stop has room", now)
         self.waiting = [w for w in self.waiting if not (w.symbol == idea.symbol and w.strategy == idea.strategy)]
         self.waiting.append(idea)
 
     def rank(self, i: Idea) -> float:
         """Which setup to take when several appear together."""
-        score = {"day_trend": 80.0, "momentum": 60.0, "order_flow": 40.0, "mtf": 30.0, "stock_block": 25.0}.get(i.strategy, 0.0) + 20.0 * (i.symbol == "NIFTY") + i.ratio
+        score = {"swing": 90.0, "day_trend": 80.0, "step_scalp": 70.0, "pullback": 65.0, "momentum": 60.0, "order_flow": 40.0, "mtf": 30.0, "stock_block": 25.0}.get(i.strategy, 0.0) + 20.0 * (i.symbol == "NIFTY") + i.ratio
         if self.breadth is not None and i.symbol != "NIFTY":
             score += i.side * (self.breadth.conviction(i.symbol) - 50)
         return score
@@ -232,7 +232,8 @@ class Desk:
                 return "daily loss limit reached"
             if self._day_losses >= r.max_losing_trades:
                 return "three losing trades today"
-        if len(self.open) >= r.max_open:
+        beside = w.strategy == "pullback" and len(self.open) == 1 and self.open[0].idea.strategy == "swing"      # the small trade may stand beside the main one
+        if len(self.open) >= r.max_open and not beside:
             return "another trade is open"
         if self.live_check is not None and not w.paper_only:
             ok, why = self.live_check(w)
@@ -261,7 +262,9 @@ class Desk:
             return None
         outlay = min(self.cash, r.capital * r.max_outlay_share, w.tags.get("max_outlay", 1e18))
         chain = self.options.chain(w.symbol, spot, now)
-        allowed = r.capital * r.max_risk_share * size
+        allowed = r.capital * r.max_risk_share * size * w.tags.get("share", 1.0)
+        if w.tags.get("overnight"):                    # an option that ends today could not be held
+            chain = [c for c in chain if ist_date(c.expiry) > ist_date(now)] or chain
         if not w.paper_only:  # a trade may not risk more than what is left of the day's limit
             allowed = min(allowed, r.capital * r.max_day_loss_share + self._day_net)
         exit_by = self._exit_by(w, now)
@@ -311,7 +314,7 @@ class Desk:
 
     def _exit_by(self, w: Idea, now: float) -> float:
         t = w.tags.get("exit_at") or min(self._at(now, self.cfg.risk.flat_by), hours_for(ist_date(now)).cash_close - 300)
-        return min(t, now + 30 * 60) if w.strategy == "scalp" else t
+        return min(t, now + w.tags.get("hold", 30 * 60 if w.strategy == "scalp" else 1e9))
 
     def _value(self, w: Idea, chain: list[Contract], spot: float, sd: float, now: float, exit_by: float, outlay: float,
                allowed: float) -> tuple[Value | None, bool, str]:
@@ -366,6 +369,13 @@ class Desk:
             return self._close(p, i.target, t0, "target")
         if p.exit_reason:
             return self._close(p, c, t1, p.exit_reason)
+
+    def hold(self, p: Position, now: float) -> float:
+        """You said yes: the trade may stay until 3:20 PM of the next trading day."""
+        d = next_trading_day(ist_date(now))
+        p.exit_by = self._at(hours_for(d).open, self.cfg.risk.flat_by)
+        p.plan["nights"] = p.plan.get("nights", 0) + 1
+        return p.exit_by
 
     def request_exit(self, symbol: str, side: Side, reason: str, strategy: str | None = None) -> None:
         """Called on a closed candle that breaks the trade's structure. Exits at the next price."""

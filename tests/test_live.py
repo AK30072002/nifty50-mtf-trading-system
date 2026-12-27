@@ -464,7 +464,14 @@ def test_in_a_range_setups_that_need_a_move_wait_and_are_followed(tmp_path):
     assert e._wait(go("failed_breakout"), O + 80 * 60)                                 # in the middle of the range
     p.last_price = 25991.0
     assert e._wait(go("failed_breakout"), O + 80 * 60) is None and e._wait(go("failed_breakout", Side.SHORT), O + 80 * 60)
-    assert e._wait(go("momentum"), O + 80 * 60) is None and e._live_check(go("order_flow"))[0] is False
+    assert e._wait(go("momentum"), O + 80 * 60).startswith("wait: the base does not agree") and e._live_check(go("order_flow")) == (False, "scored only: trades come through the 1h/4h, 15m and 5m base")
+    big = {"1h": "up", "4h": "sideways"}
+    for k in big:
+        p.engines[k].trend = lambda close, k=k: big[k]
+    assert e._wait(go("momentum"), O + 80 * 60) is None and e._wait(go("momentum", Side.SHORT), O + 80 * 60)
+    big["4h"] = "down"
+    assert e._wait(go("momentum"), O + 80 * 60)                                        # 1 hour and 4 hours disagree
+    big.update({"1h": "sideways", "4h": "sideways"})
     p.levels.minutes = minutes([26000 - 1.5 * k + 5 * (k % 2) for k in range(80)])
     p.last_price = 25880.0
     assert e._wait(go("order_flow", Side.SHORT), O + 80 * 60) is None and e._wait(go("failed_breakout"), O + 80 * 60)

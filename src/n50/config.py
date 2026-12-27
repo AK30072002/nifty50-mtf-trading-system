@@ -39,8 +39,9 @@ class Gate:
 class Settings:
     mode: str = "paper"
     data_dir: Path = Path("data")
-    strategies: tuple[str, ...] = ("day_trend", "momentum", "order_flow", "stock_block", "mtf", "failed_breakout", "value_area_break", "opening_range", "scalp",
+    strategies: tuple[str, ...] = ("swing", "step_scalp", "pullback", "day_trend", "momentum", "order_flow", "stock_block", "mtf", "failed_breakout", "value_area_break", "opening_range", "scalp",
                                    "closing_auction")
+    account: tuple[str, ...] = ("swing", "step_scalp", "pullback", "day_trend", "momentum", "stock_block")      # may trade; the rest is only scored. Empty: all
     trade_stocks: bool = True
     min_ratio: float = 2.0
     breadth_need: float = 0.55
@@ -70,6 +71,8 @@ def load_settings(path: str | Path | None = None) -> Settings:
         raw["data_dir"] = Path(raw["data_dir"])
     if "strategies" in raw:
         raw["strategies"] = tuple(raw["strategies"])
+    if "account" in raw:
+        raw["account"] = tuple(raw["account"])
     s = _fill(Settings, raw)
     s.risk, s.gate = risk, gate
     s.mode = os.environ.get("TRADING_MODE", s.mode)
