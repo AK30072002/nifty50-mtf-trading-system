@@ -5,7 +5,8 @@ Shows where live orders are going in the 50 NIFTY stocks, what that does to NIFT
 **Status: ready for live paper trading. Real orders are locked.** It has been tested with made-up prices and a stand-in for Upstox, not yet with a real Upstox account.
 
 - **Day trend** made ₹369 a trade after charges on NIFTY prices from 2011 to 2023, winning 38% of the time. In the later years it made ₹231, which is not enough to call proven ([docs/reel.md](docs/reel.md)).
-- **Order flow and stock block** need real order data, which old prices do not have. They trade one lot on trial until 30 live results are in.
+- **Waiting and momentum.** The system waits while NIFTY goes sideways. When it runs, the momentum setup goes with it, inside the forming candle. On old prices that made 8 to 16 points a trade before costs of about 5, and won only one time in four.
+- **Momentum, order flow and stock block** are on trial. The last two need real order data, which old prices do not have. All three trade one lot until 30 live results are in.
 - **The older chart setups** lost money on 12 years of prices ([docs/backtest.md](docs/backtest.md)). They are followed and scored, and trade only if the live odds make them worth their costs.
 
 The rules, formulas and sources are in [docs/design.md](docs/design.md).
@@ -74,7 +75,7 @@ The limits are in [config/settings.toml](config/settings.toml). Lowering them re
 
 ## Three rules the code keeps
 
-1. Chart setups are approved by closed candles only. The two order-flow setups act on live trades, and day trend acts when a 5-minute candle has closed. Either way, a signal is never changed afterwards.
+1. Chart setups are approved by closed candles only. Momentum, day trend and the two order-flow setups act on live prices, inside the forming candle. Either way, a signal is never changed afterwards.
 2. Demo, backtest, replay, paper and live share the same signal and trade code. Where the order of events inside a candle is unknown, the worst order is assumed.
 3. Real orders stay off by default.
 
