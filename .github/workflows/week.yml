@@ -29,7 +29,7 @@ env:
   TEST: week-1
   FIRST: "2026-12-28"
   LAST: "2027-01-01"
-  VERSION: week-1           # the frozen version of the code
+  VERSION: probe
   UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN || secrets.UPSTOX_ANALYTICS_TOKEN }}
 
 jobs:
@@ -42,7 +42,7 @@ jobs:
           ref: ${{ env.VERSION }}
       - run: python3 -m venv .venv && .venv/bin/pip install -q .
       - if: inputs.check
-        run: .venv/bin/n50 check && .venv/bin/n50 week --test x --first "$FIRST" --last "$LAST" --rehearse 90
+        run: .venv/bin/python tools/feedcheck.py
       - id: run
         if: ${{ !inputs.check }}
         run: |
