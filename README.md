@@ -66,7 +66,7 @@ Everything it learns is kept in the `data` folder, along with a recording of eve
 
 ## The one-week test, without your computer
 
-The workflow **One-week live paper test** runs on GitHub's computers each market day from 28 December 2026 to 1 January 2027, from 8:50 AM to 3:36 PM, on the frozen version in the branch `week-1`. The branch `results` shows the account, renewed every 15 minutes.
+The workflow **One-week live paper test** runs on GitHub's computers each market day from 29 December 2026 to 1 January 2027, from 8:50 AM to 3:36 PM, on the frozen version in the branch `week-1`. The branch `results` shows the account, renewed every 15 minutes.
 
 1. Make a free, read-only Analytics Token on Upstox.
 2. In this repository open Settings, Secrets and variables, Actions, New repository secret. Name: `UPSTOX_ACCESS_TOKEN`. Paste the token there and nowhere else. GitHub hides it, also in a public repository.

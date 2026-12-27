@@ -27,7 +27,7 @@ concurrency:
 
 env:
   TEST: week-1
-  FIRST: "2026-12-28"
+  FIRST: "2026-12-29"
   LAST: "2027-01-01"
   VERSION: week-1           # the frozen version of the code
   UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN || secrets.UPSTOX_ANALYTICS_TOKEN }}
