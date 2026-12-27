@@ -78,3 +78,18 @@ n50 backtest --minutes "path/to/nifty-banknifty-intraday-data/20*/**/NIFTY.txt" 
 ```
 
 The first repository needs about 22 GB of disk space. This command starts in 2012, because 2011 is in a separate folder.
+
+## Waiting, and momentum
+
+27 December 2026. A price-only check on the same 1-minute NIFTY data, before any option costs. Stop 1.2 average 5-minute ranges, exit by 3:20 PM.
+
+| Market when the trade began | Cases | With the move, target 3 stops | The opposite trade |
+| --- | --- | --- | --- |
+| Sideways, 2011 to 2016 | 11,570 | +0.00 stops | +0.05 |
+| Sideways, 2017 to 2023 | 11,918 | +0.02 | +0.03 |
+| Moving one way for an hour, 2011 to 2016 | 837 | +0.16 | −0.12 |
+| Moving one way for an hour, 2017 to 2023 | 983 | +0.10 | −0.13 |
+
+The first such move of a day, with the target 6 stops away, made 16 points a trade in 2011 to 2016 and 8 in 2017 to 2023, at today's level. It won 27% and 25% of the time. A round trip costs about 5 points, so the later years leave little. Closing when momentum faded cut that to 4 and 2 points, so the momentum setup has no early exit.
+
+Price leaving its range fast was worth less (+0.03 and +0.05), so that start also needs the orders of the 50 stocks, which old candles cannot test.

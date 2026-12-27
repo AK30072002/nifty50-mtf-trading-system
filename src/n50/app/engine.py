@@ -7,7 +7,7 @@ import threading
 import time
 from collections import deque
 from concurrent.futures import Future
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date
 from typing import Callable
 
@@ -28,7 +28,8 @@ from ..research.scoring import SignalScorer
 from ..risk.gate import evaluate
 from ..risk.probability import TrackRecord, path_odds, wilson
 from ..signals.idea import Idea
-from ..signals.live import LIVE, OWN_RULES, DayTrend, OrderFlow, StockBlock
+from ..signals.live import LIVE, OWN_RULES, DayTrend, Momentum, OrderFlow, StockBlock
+from ..signals.pace import Pace, pace
 from ..signals.pipeline import SymbolPipeline
 from ..store import Journal
 from ..trade.desk import Desk, Position
@@ -65,7 +66,7 @@ class Engine:
         self.implied: float | None = None
         self.scores = Scoreboard(cfg.bench_after, proven=("day_trend",))
         self.scores.on_result = lambda s, day, r: journal.score(self.mode, s, day, r)
-        self.day_trend, self.order_flow, self.stock_block = DayTrend(), OrderFlow(), StockBlock()
+        self.day_trend, self.momentum, self.order_flow, self.stock_block = DayTrend(), Momentum(), OrderFlow(), StockBlock()
         self._bars: dict[int, list[float]] = {}   # NIFTY futures volume per minute: [bought, sold]
         self.live_since: float | None = None
         self.runners: dict[str, Runner] = {}
@@ -157,9 +158,13 @@ class Engine:
             self.record.add(t.strategy, t.win, t.net)
             if t.strategy == "day_trend":
                 self.day_trend.traded = date.fromisoformat(t.day)
+            if t.strategy == "momentum":
+                self.momentum.done.add((date.fromisoformat(t.day), "fast" if "left the range" in t.reasons else "moving"))
         for p in self.desk.open:
             if p.idea.strategy == "day_trend":
                 self.day_trend.traded = ist_date(p.entry_ts)
+            if p.idea.strategy == "momentum":
+                self.momentum.done.add((ist_date(p.entry_ts), "fast" if "left the range" in p.idea.reasons[0] else "moving"))
         for strategy, day, r in self.journal.scores("paper" if self.mode == "live" else self.mode):
             self.scores.record(strategy, day, r, tell=False)
 
@@ -321,9 +326,13 @@ class Engine:
             return
         new: list[Idea] = []
         e5 = n.engines["5m"]
+        over = self.fut.price - self.fut.vwap if self.fut.price and self.fut.vwap else None
         if "day_trend" in self.cfg.strategies and e5.candles:
-            over = self.fut.price - self.fut.vwap if self.fut.price and self.fut.vwap else None
-            i = self.day_trend.look(now, self.board.nifty, atr, over, trend, n.levels.minutes, e5.candles[-1].end)
+            live = tuple(n.engines[k].trend(self.board.nifty) for k in ("5m", "15m", "1h"))      # with the price now, not the last close
+            i = self.day_trend.look(now, self.board.nifty, atr, over, live, n.levels.minutes)
+            new += [i] if i else []
+        if "momentum" in self.cfg.strategies:
+            i = self.momentum.look(now, self.board.nifty, atr, over, self._pace("NIFTY", now), self.odds)
             new += [i] if i else []
         if "order_flow" in self.cfg.strategies:
             i = self.order_flow.look(now, self.board.nifty, atr, self.board, self.odds, e5.swing_low, e5.swing_high)
@@ -331,15 +340,43 @@ class Engine:
         if "stock_block" in self.cfg.strategies and self.cfg.trade_stocks:
             new += self.stock_block.look(now, self.board, atrs, self.odds.p, self.order_test.push)
         for i in new:
+            why = self._wait(i, now)
+            if why:                                    # not traded, but followed on the scoreboard, so that waiting can be judged
+                self.scores.add(replace(i, strategy=i.strategy + "_waited"))
+                self.desk.skipped["wait"] = self.desk.skipped.get("wait", 0) + 1
+                self._event("skip", {**self.desk._idea(i), "why": why, "ts": now})
+                continue
             if i.tags.get("first", True):
                 self.scores.add(i)
             self.desk.submit(i, now)
+
+    def _pace(self, symbol: str, now: float) -> Pace | None:
+        p = self.runners[symbol].pipe
+        today = p.levels.minutes
+        if not today or ist_date(today[-1].start) != ist_date(now) or p.last_price is None:
+            return None
+        return pace(today, p.last_price, p.engines["5m"].atr)
+
+    def _wait(self, i: Idea, now: float) -> str | None:
+        """The reason to wait, if there is one. Setups that go with a move need one. Setups that go back into a range need its edge, and nothing running against them."""
+        if i.strategy in ("day_trend", "momentum") or i.paper_only:
+            return None                                # they ask for a moving market themselves
+        q = self._pace(i.symbol, now)
+        if q is None or q.runs(i.side):
+            return None
+        back = i.strategy in ("failed_breakout", "scalp", "mtf")
+        if back and not q.runs(-i.side) and q.edge(self.runners[i.symbol].pipe.last_price, i.side):
+            return None
+        return f"wait: {i.symbol} is {q.text.replace(', waiting', '')}, range {q.low:,.0f} to {q.high:,.0f}"
 
     def _live_check(self, w: Idea) -> tuple[bool, str]:
         """Chart setups trade only when live volume agrees. Every setup must keep earning its place live."""
         bench = self.scores.benched(w.strategy)
         if bench:
             return False, bench
+        why = self._wait(w, self.now())
+        if why:
+            return False, why
         if w.strategy in OWN_RULES:
             return True, ""
         if w.symbol == "NIFTY":
@@ -362,6 +399,10 @@ class Engine:
         v, d = self.vols["NIFTY"], ist_date(now)
         rest = v.move(now, hours_for(d).cash_close, self.vix) if in_session(now) else None
         return dict(forecast=v.yearly(self.vix), implied=self.implied, rest=rest * self.board.nifty if rest and self.board.nifty else None)
+
+    def _pace_view(self, now: float) -> dict | None:
+        q = self._pace("NIFTY", now) if in_session(now) else None
+        return dict(text=q.text, side=q.side, low=q.low, high=q.high, straight=q.straight) if q else None
 
     def _flow_view(self) -> dict:
         b = self.board
@@ -388,8 +429,8 @@ class Engine:
     def _event(self, kind: str, data: dict) -> None:
         now = self.now()
         why = str(data.get("why", "")).split(":")[0]
-        again = data.get("strategy") == "day_trend" and kind in ("idea", "skip") and any(
-            e["kind"] == kind and e["strategy"] == "day_trend" and str(e["why"] or "").split(":")[0] == why and ist_date(e["ts"]) == ist_date(now) for e in self.events)
+        again = data.get("strategy") in ("day_trend", "momentum") and kind in ("idea", "skip") and any(
+            e["kind"] == kind and e["strategy"] == data["strategy"] and str(e["why"] or "").split(":")[0] == why and ist_date(e["ts"]) == ist_date(now) for e in self.events)
         if not again and not (kind == "skip" and why.startswith("another trade")):  # counted, but too many to list
             self.events.appendleft({"ts": now, "kind": kind, **{k: data.get(k) for k in ("symbol", "side", "strategy", "why", "reason", "net", "contract")}})
         self.journal.event(kind, data, now)
@@ -398,6 +439,8 @@ class Engine:
             self.record.add(data["strategy"], data["net"] > 0, data["net"])
         if kind == "open" and data["strategy"] == "day_trend":
             self.day_trend.traded = ist_date(now)
+        if kind == "open" and data["strategy"] == "momentum":
+            self.momentum.done.add((ist_date(now), "fast" if "left the range" in data["reasons"][0] else "moving"))
         if kind in ("open", "close"):
             self.journal.save_open(self.mode, self.desk.open)
 
@@ -490,7 +533,7 @@ class Engine:
                   for i in sorted(tuple(self.news.items.values()), key=lambda i: -i.seen)[:12]],
             flow=self._flow_view(), chance=dict(p=self.odds.p, table=self.odds.table(), score=self.odds.score(),
                                                 testing=self.odds.bet is not None),
-            scores=self.scores.table(), vol=self._vol_view(now), ordertest=self.order_test.view(),
+            pace=self._pace_view(now), scores=self.scores.table(), vol=self._vol_view(now), ordertest=self.order_test.view(),
             open=[{**d.describe(p, prices[p.idea.symbol], now), "odds": self._odds(p, now)} for p in d.open],
             waiting=[d._idea(w) for w in d.waiting], events=list(self.events)[:30],
             trades=[{k: getattr(t, k) for k in ("id", "symbol", "strategy", "side", "contract", "lots", "entry_ts", "exit_ts", "premium_in",

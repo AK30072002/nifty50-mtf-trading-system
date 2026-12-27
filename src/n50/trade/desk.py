@@ -124,7 +124,7 @@ class Desk:
 
     def rank(self, i: Idea) -> float:
         """Which setup to take when several appear together."""
-        score = {"day_trend": 80.0, "order_flow": 40.0, "mtf": 30.0, "stock_block": 25.0}.get(i.strategy, 0.0) + 20.0 * (i.symbol == "NIFTY") + i.ratio
+        score = {"day_trend": 80.0, "momentum": 60.0, "order_flow": 40.0, "mtf": 30.0, "stock_block": 25.0}.get(i.strategy, 0.0) + 20.0 * (i.symbol == "NIFTY") + i.ratio
         if self.breadth is not None and i.symbol != "NIFTY":
             score += i.side * (self.breadth.conviction(i.symbol) - 50)
         return score

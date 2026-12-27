@@ -18,7 +18,8 @@ from n50.market.model import ClosedCandle, Side, Tick
 from n50.market.universe import members
 from n50.research.scoreboard import Scoreboard
 from n50.signals.idea import Idea
-from n50.signals.live import OrderFlow
+from n50.signals.live import DayTrend, Momentum, OrderFlow
+from n50.signals.pace import pace
 from n50.store import Journal
 from n50.trade.pricing import ModelOptions
 
@@ -408,3 +409,62 @@ def test_first_run_messages_are_clear(monkeypatch):
         cli._source(Settings())
     with pytest.raises(BrokerError, match="internet"):
         Upstox("tok", session=type("Off", (), {"get": lambda *a, **k: (_ for _ in ()).throw(OSError())})()).rows  # noqa: B018
+
+
+# -- waiting, and momentum ------------------------------------------------------------------------------
+def minutes(prices, start=O):
+    return [ClosedCandle("NIFTY", "1m", start + 60 * k, start + 60 * k + 60, p, p + 2, p - 2, p) for k, p in enumerate(prices)]
+
+
+def test_pace_tells_a_run_from_a_range():
+    flat = [26000 + 8 * (-1) ** k for k in range(80)]
+    q = pace(minutes(flat), 26000, 20)
+    assert (q.state, q.side) == ("sideways", 0) and "waiting" in q.text and pace(minutes(flat[:20]), 26000, 20) is None
+    q = pace(minutes(flat + [26008 + 4 * k for k in range(1, 15)]), 26068, 20)
+    assert (q.state, q.side) == ("fast", 1) and q.since >= 10 and q.lined_up == 1 and q.runs(1) and not q.runs(-1)
+    q = pace(minutes([26000 - 1.5 * k + 5 * (k % 2) for k in range(80)]), 25880, 20)
+    assert q.side == -1 and q.lined_up == -1
+
+
+def odds_now(**k):
+    o = LiveOdds()
+    o.now = {**dict.fromkeys(KEYS, 0), **k}
+    return o
+
+
+def test_momentum_goes_with_the_run_on_the_live_price_and_once_a_day():
+    today = minutes([26000 - 1.5 * k + 5 * (k % 2) for k in range(80)])
+    q, now = pace(today, 25880, 20), O + 80 * 60 + 17                                # in the middle of a candle
+    m = Momentum()
+    i = m.look(now, 25880, 20, -15, q, odds_now(stocks=-1))
+    assert i.side is Side.SHORT and i.stop > 25880 and i.target == 25880 - 120 and i.ratio >= 2
+    assert m.look(now + 5, 25880, 20, -15, q, odds_now()) is None                      # asked again only after a minute
+    assert Momentum().look(now, 25880, 20, 15, q, odds_now()) is None                  # wrong side of VWAP
+    assert Momentum().look(now, 25880, 20, -15, q, odds_now(stocks=1)) is None         # the 50 stocks are against it
+    m.done.add((DAY, q.state))
+    assert m.look(now + 90, 25880, 20, -15, q, odds_now()) is None
+    flat = pace(minutes([26000 + 8 * (-1) ** k for k in range(80)]), 26000, 20)
+    assert Momentum().look(now, 26000, 20, 15, flat, odds_now(stocks=1)) is None
+
+
+def test_day_trend_now_acts_inside_the_forming_candle():
+    today = minutes([26000 + 2 * k for k in range(60)])
+    d = DayTrend()
+    i = d.look(O + 3600 + 41, 26125, 20, 30, ("up", "up", "up"), today)
+    assert i.side is Side.LONG and i.entry == 26125 and "+125 points" in i.reasons[1]
+    assert d.look(O + 3600 + 50, 26125, 20, 30, ("up", "up", "up"), today) is None and d.look(O + 3600 + 102, 26125, 20, 30, ("up", "up", "up"), today)
+
+
+def test_in_a_range_setups_that_need_a_move_wait_and_are_followed(tmp_path):
+    e = Engine(Settings(data_dir=tmp_path), ModelOptions(), Journal(tmp_path / "j.db"), day=DAY, label="Paper", clock=lambda: O + 80 * 60)
+    p = e.runners["NIFTY"].pipe
+    p.levels.minutes, p.last_price, p.engines["5m"].atr = minutes([26000 + 8 * (-1) ** k for k in range(80)]), 26000.0, 20.0
+    go = lambda k, side=Side.LONG: Idea("NIFTY", side, k, 26000, 26000 - side * 24, 26000 + side * 48, O + 80 * 60, O + 81 * 60, ("x",), 20)  # noqa: E731
+    assert e._wait(go("order_flow"), O + 80 * 60).startswith("wait: NIFTY is sideways") and e._wait(go("opening_range"), O + 80 * 60)
+    assert e._wait(go("failed_breakout"), O + 80 * 60)                                 # in the middle of the range
+    p.last_price = 25991.0
+    assert e._wait(go("failed_breakout"), O + 80 * 60) is None and e._wait(go("failed_breakout", Side.SHORT), O + 80 * 60)
+    assert e._wait(go("momentum"), O + 80 * 60) is None and e._live_check(go("order_flow"))[0] is False
+    p.levels.minutes = minutes([26000 - 1.5 * k + 5 * (k % 2) for k in range(80)])
+    p.last_price = 25880.0
+    assert e._wait(go("order_flow", Side.SHORT), O + 80 * 60) is None and e._wait(go("failed_breakout"), O + 80 * 60)

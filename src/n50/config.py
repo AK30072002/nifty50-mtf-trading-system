@@ -39,7 +39,7 @@ class Gate:
 class Settings:
     mode: str = "paper"
     data_dir: Path = Path("data")
-    strategies: tuple[str, ...] = ("day_trend", "order_flow", "stock_block", "mtf", "failed_breakout", "value_area_break", "opening_range", "scalp",
+    strategies: tuple[str, ...] = ("day_trend", "momentum", "order_flow", "stock_block", "mtf", "failed_breakout", "value_area_break", "opening_range", "scalp",
                                    "closing_auction")
     trade_stocks: bool = True
     min_ratio: float = 2.0

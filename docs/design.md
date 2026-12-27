@@ -82,15 +82,27 @@ The 50 results should add up to roughly NIFTY’s own move. The dashboard shows 
 
 NIFTY alone gives one answer at a time, so proof would take weeks. Every 15 minutes the system also checks all 50 stocks: did those with net buying rise more than NIFTY explains, and those with net selling fall more? Taking out each stock’s usual share of NIFTY’s move (its beta) leaves many more independent answers.
 
-**The three live setups**
+**First question: is NIFTY going anywhere?**
+
+Before a trade the system reads the pace on the live price: how much of the ground covered in the last hour was real progress, and whether price has left the range of the last 90 minutes.
+
+| Pace | Meaning | What happens |
+| --- | --- | --- |
+| Moving, or running | At least 30% of the last hour's ground was progress (chance gives 13%), or price left the range and keeps going | Trades with the move are allowed |
+| Sideways, or unclear | Inside the range and getting nowhere | The system waits. Only failed breakouts, scalps and multi-timeframe setups may trade, and only from the edge of the range |
+
+A setup that has to wait is still followed on the scoreboard as “while waiting”, so you can see whether waiting helps. In the first half hour there is no pace yet, and the setups follow their own rules.
+
+**The four live setups**
 
 | Setup | Entry | Exit |
 | --- | --- | --- |
 | Day trend (NIFTY option) | Once a day from 9:50 AM to 2:15 PM: price on one side of VWAP, the 5m, 15m and 1h trends agreeing, and a day that is already trending | Stop 2 average 5-minute ranges, target 6, or 3:20 PM |
+| Momentum (NIFTY option) | At most once a day for each start, from 9:45 AM to 2:15 PM, inside the forming candle: the last hour went one way, or price has left its range and stays outside with the 50 stocks behind it. Price is on the right side of VWAP and orders are not against it | Stop 1.2 average 5-minute ranges, or behind the broken range. Target 6, or 3:20 PM. No early exit |
 | Order flow (NIFTY option) | Orders in the 50 stocks lean one way, at least four more pieces of live evidence agree than disagree, neither VWAP nor futures orders disagree, and the live odds for that side are at least 50% | 1:2 target, stop, 3:20 PM, or when stock and futures orders turn round |
 | Stock block (stock option) | One of the top three stocks on either side. A burst of at least 2.5 times the usual trade leaves a price zone, then price moves out of it on the right side of VWAP with orders still coming | 1:2 target, stop behind the zone, 3:20 PM, or when momentum fades |
 
-Day trend comes from [the reel’s list](reel.md) and has 13 years of history behind it. The other two are on trial: one lot each, at most ₹2,000 lost on trial trades in a day, until 30 live results are in. After that they trade only if the evidence makes them worth their costs. The chart setups follow the same rule, without a trial.
+Day trend comes from [the reel’s list](reel.md) and has 13 years of history behind it. It now acts inside the forming candle too. The other three are on trial: one lot each, at most ₹2,000 lost on trial trades in a day, until 30 live results are in. After that they trade only if the evidence makes them worth their costs. The chart setups follow the same rule, without a trial.
 
 **Open projects checked**
 
