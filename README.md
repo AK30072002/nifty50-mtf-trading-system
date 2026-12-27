@@ -72,6 +72,8 @@ The workflow **One-week live paper test** runs on GitHub's computers each market
 2. In this repository open Settings, Secrets and variables, Actions, New repository secret. Name: `UPSTOX_ACCESS_TOKEN`. Paste the token there and nowhere else. GitHub hides it, also in a public repository.
 3. To try it: Actions, One-week live paper test, Run workflow, tick the test box.
 
+If Upstox refuses its live feed, for example because no trading segment of the account is active, the system reads quotes of all instruments every two seconds and tries the live feed again every five minutes.
+
 **Holding overnight:** between 3:00 and 3:20 PM GitHub may open an issue here that asks whether a trade may stay. Write `yes` or `no` as a comment. Only the comment of the repository's owner counts, and without an answer the trade is closed.
 
 ## What unlocks real orders

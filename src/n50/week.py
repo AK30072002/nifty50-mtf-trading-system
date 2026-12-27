@@ -199,7 +199,8 @@ def rehearse(cfg, a, run) -> None:
         print("Status:", {k: s for k, s in v.get("status", {}).items()}, "| stopped:", v.get("halted"), "| option chain:", "read" if v.get("chain") else "missing")
         bad = [x for x in v.get("events", []) if x.get("kind") == "error"]
         print("Errors:", bad or "none", flush=True)
-        if bad:
+        feed = v.get("status", {}).get("Upstox live feed", "connected")
+        if bad or not feed.startswith(("connected", "quotes")):
             raise ValueError("the rehearsal had errors")
     run(cfg, a, keep=look)
 

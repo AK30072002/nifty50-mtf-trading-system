@@ -179,6 +179,25 @@ class Upstox:
         return Quote(key, time.time(), float(q["last_price"]), q.get("volume"), None, best("buy"), best("sell"), q.get("oi"))
 
 
+    def quotes(self, keys: list[str]) -> dict:
+        """Full quotes of up to 500 instruments with one request."""
+        return self._get("/v2/market-quote/quotes", instrument_key=",".join(keys)) or {}
+
+
+def read_quotes(data: dict, names: dict[str, str], recv: float) -> list[Tick]:
+    """The same ticks from quotes that were asked for, for the time when the live connection is refused."""
+    out = []
+    for q in data.values():
+        name, price = names.get(q.get("instrument_token")), q.get("last_price")
+        if name is None or not price:
+            continue
+        traded, change, book = float(q.get("last_trade_time") or 0) / 1000, q.get("net_change"), q.get("depth") or {}
+        best = lambda s: next((x["price"] for x in book.get(s) or [] if x.get("price")), None)  # noqa: E731
+        out.append(Tick(name, traded or recv, float(price), q.get("volume"), None, best("buy"), best("sell"), q.get("oi") or None, recv, q.get("average_price") or None,
+                        q.get("total_buy_quantity") or None, q.get("total_sell_quantity") or None, round(price - change, 4) if change is not None else None))
+    return out
+
+
 def read_message(msg, names: dict[str, str], recv: float) -> list[Tick]:
     """Ticks from one decoded feed message. Works on the protobuf object, because this runs all day."""
     out = []
@@ -203,12 +222,25 @@ def read_message(msg, names: dict[str, str], recv: float) -> list[Tick]:
     return out
 
 
+def _why(r) -> str:
+    """What Upstox says, never with the token. On GitHub, where anyone may read the log, only the code of the error."""
+    try:
+        return "; ".join(str(e.get("errorCode" if os.environ.get("GITHUB_ACTIONS") else "message")) for e in r.json().get("errors") or []) or f"answer {r.status_code}"
+    except ValueError:
+        return f"answer {r.status_code}"
+
+
 class UpstoxFeed:
-    """The live connection. Instruments can be added while it runs."""
+    """The live connection. Instruments can be added while it runs.
+
+    If Upstox refuses it, for example because no trading segment of the account is active, the same instruments are read as quotes
+    every two seconds, which stays inside the limits on requests. The live connection is tried again every five minutes."""
 
     quality = "broker ticks"
+    EVERY, AGAIN = 2.0, 300.0
 
-    def __init__(self, token: str | None = None):
+    def __init__(self, token: str | None = None, source: Upstox | None = None):
+        self.source = source
         self.token = token or os.environ.get("UPSTOX_ACCESS_TOKEN")
         if not self.token:
             raise BrokerError("UPSTOX_ACCESS_TOKEN is missing")
@@ -247,8 +279,8 @@ class UpstoxFeed:
                 r = requests.get(API + "/v3/feed/market-data-feed/authorize", timeout=10,
                                  headers={"Authorization": f"Bearer {self.token}", "Accept": "application/json"})
                 if r.status_code in (401, 403):
-                    on_status("Upstox refused the token; make a new Analytics Token")
-                    return
+                    self._poll(on_tick, on_status, _why(r))
+                    continue
                 r.raise_for_status()
                 url = r.json()["data"]["authorized_redirect_uri"]
                 if not url.startswith("wss://"):
@@ -270,6 +302,26 @@ class UpstoxFeed:
                 wait = min(wait * 2, 30)
             finally:
                 self._ws = None
+
+    def _poll(self, on_tick, on_status, why: str) -> None:
+        """Quotes for a while instead of the live connection."""
+        end, said = time.time() + self.AGAIN, ""
+        while time.time() < end and not self._stop.is_set():
+            began = time.time()
+            try:
+                if self.source is None:
+                    raise BrokerError("no quotes here")
+                keys = list(self.names)
+                for i in range(0, len(keys), 400):
+                    for t in read_quotes(self.source.quotes(keys[i:i + 400]), self.names, time.time()):
+                        on_tick(t)
+                now = f"quotes every {self.EVERY:g} seconds, because the live feed was refused: {why}"
+            except BrokerError as e:
+                now = f"refused: {why}. Quotes: {e}"
+            if now != said:
+                said = now
+                on_status(now)
+            self._stop.wait(max(0.2, self.EVERY - (time.time() - began)) if now.startswith("quotes") else 30.0)
 
     def stop(self) -> None:
         self._stop.set()

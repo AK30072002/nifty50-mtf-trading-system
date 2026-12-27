@@ -362,8 +362,8 @@ def test_paper_starts_and_runs_on_upstox_alone(tmp_path, monkeypatch, capsys):
             raise BrokerError("closed")
 
     class Live(up.UpstoxFeed):
-        def __init__(self):
-            super().__init__("tok")
+        def __init__(self, source=None):
+            super().__init__("tok", source)
 
         def start(self, names, on_tick, on_status=lambda s: None):
             self.names = dict(names)

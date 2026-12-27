@@ -121,7 +121,7 @@ def _check_upstox(cfg: Settings) -> None:
         got[t.symbol] = got.get(t.symbol, 0) + 1
         full[0] += bool(t.volume_total and t.bid and t.ask and t.buy_orders)
 
-    f = UpstoxFeed()
+    f = UpstoxFeed(source=u)
     f.start({NIFTY_KEY: "NIFTY", u.future_key("NIFTY"): "NIFTY-FUT"} | {u.key(s): s for s in names if s != "NIFTY" and s not in missing}, tick, said.append)
     print("Listening to the live feed for 15 seconds...")
     time.sleep(15)
@@ -129,8 +129,9 @@ def _check_upstox(cfg: Settings) -> None:
     print(f"Live feed: {said[-1] if said else 'no answer'}. {sum(got.values())} updates from {len(got)} of 52 instruments, {full[0]} with volume and order book")
     if not in_session(time.time()):
         print("The market is closed now, so one update for each instrument is all you should expect.")
-    if said and said[-1] == "connected" and len(got) > 45:
-        print("Everything needed for `n50 paper` works.")
+    if len(got) <= 45:
+        raise ValueError("prices do not arrive, so paper trading cannot start")
+    print("Everything needed for `n50 paper` works." if said[-1] == "connected" else "Paper trading works on quotes. For the live feed, activate a trading segment in the Upstox app.")
 
 
 def check(cfg: Settings, a) -> None:
@@ -268,7 +269,7 @@ def _run(cfg: Settings, a, broker_factory=None, keep=None) -> None:
 
     free = broker_factory is None and _source(cfg) == "upstox"   # real orders always go through Groww
     g = Upstox(cache=cfg.data_dir) if free else _groww()
-    feed = UpstoxFeed() if free else None
+    feed = UpstoxFeed(source=g) if free else None
     today = ist_date(time.time())
     events = [Event(**e) for e in cfg.events]
     journal = Journal(cfg.data_dir / "journal.db")
