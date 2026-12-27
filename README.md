@@ -46,7 +46,7 @@ What to look at first:
 | Do stocks follow their orders? | A live test, every 15 minutes, of whether stocks with net buying really rise more |
 | Every setup, scored live | Real results of each setup, including trades the account did not take, and the chance that they are not luck |
 
-Expect few trades. Day trend trades once or twice a week on average, trial trades stop for the day once they have lost ₹2,000, and everything else waits until it is worth its costs.
+Expect few trades. Day trend trades once or twice a week on average, trial trades stop for the day once they have lost ₹5,000, and everything else waits until it is worth its costs.
 
 Everything it learns is kept in the `data` folder, along with a recording of every price update.
 
@@ -59,10 +59,20 @@ Everything it learns is kept in the `data` folder, along with a recording of eve
 | `n50 backtest --csv file.csv` | The same on your own 1-minute file |
 | `n50 backtest --minutes "folder/**/NIFTY.txt" --vix "folder/**/INDIAVIX.txt"` | Many years of minute files, scaled to today's index level |
 | `n50 backtest --minutes … --futures "folder/**/NIFTY_F1.txt" --vix …` | The day-trend setup on the same files |
-| `n50 paper` | Live prices, ₹20,000 of paper money |
+| `n50 paper` | Live prices, ₹50,000 of paper money |
 | `n50 replay 2027-01-04` | Runs a recorded day again, price by price |
 | `n50 report` | Paper results, and what is still missing before real orders unlock |
 | `n50 live` | Real orders. Refuses to start until the lock below opens |
+
+## The one-week test, without your computer
+
+The workflow **One-week live paper test** runs on GitHub's computers each market day from 28 December 2026 to 1 January 2027, from 8:50 AM to 3:36 PM, on the frozen version in the branch `week-1`. The branch `results` shows the account, renewed every 15 minutes.
+
+1. Make a free, read-only Analytics Token on Upstox.
+2. In this repository open Settings, Secrets and variables, Actions, New repository secret. Name: `UPSTOX_ACCESS_TOKEN`. Paste the token there and nowhere else. GitHub hides it, also in a public repository.
+3. To try it: Actions, One-week live paper test, Run workflow, tick the test box.
+
+**Holding overnight:** between 3:00 and 3:20 PM GitHub may open an issue here that asks whether a trade may stay. Write `yes` or `no` as a comment. Only the comment of the repository's owner counts, and without an answer the trade is closed.
 
 ## What unlocks real orders
 

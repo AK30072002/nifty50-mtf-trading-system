@@ -258,7 +258,7 @@ def do_backtest(cfg: Settings, a) -> None:
             print("  needs at least 160 trading days of history")
 
 
-def _run(cfg: Settings, a, broker_factory=None) -> None:
+def _run(cfg: Settings, a, broker_factory=None, keep=None) -> None:
     from .app.engine import Engine
     from .app.feeds import GrowwOptions, LiveFeeds, UpstoxFeeds, UpstoxOptions, backfill
     from .broker.upstox import Upstox, UpstoxFeed
@@ -294,7 +294,7 @@ def _run(cfg: Settings, a, broker_factory=None) -> None:
     feeds = UpstoxFeeds(g, e, feed, options, recorder=rec) if free else LiveFeeds(g, e, recorder=rec)
     feeds.start()
     try:
-        _serve(e, a.port or cfg.port, not a.no_browser)
+        keep(e) if keep else _serve(e, a.port or cfg.port, not a.no_browser)
     finally:
         feeds.stop()
         e.stop()
@@ -334,6 +334,12 @@ def replay(cfg: Settings, a) -> None:
 
 def paper(cfg: Settings, a) -> None:
     _run(cfg, a)
+
+
+def do_week(cfg: Settings, a) -> None:
+    from .week import week
+
+    week(cfg, a, _run)
 
 
 def _paper_checks(cfg: Settings):
@@ -392,6 +398,12 @@ def main(argv: list[str] | None = None) -> None:
         if name == "demo":
             s.add_argument("--speed", type=float, default=60, help="how many times faster than real time")
             s.add_argument("--seed", type=int, default=5)
+    s = sub.add_parser("week", help="paper trading without a screen for some days; the state travels through the branch `results`")
+    s.set_defaults(fn=do_week)
+    s.add_argument("--test", required=True, help="name of the test; the same name carries on")
+    s.add_argument("--first", required=True, help="first day, such as 2026-12-28")
+    s.add_argument("--last", required=True, help="last day")
+    s.add_argument("--rehearse", type=float, default=0, help="only run for this many seconds, on any day, and keep nothing")
     s = sub.add_parser("replay", help="run a recorded day again")
     s.set_defaults(fn=replay)
     s.add_argument("day", help="date, such as 2027-01-04")

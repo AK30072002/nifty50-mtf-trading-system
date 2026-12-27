@@ -1,7 +1,8 @@
 """The base of the system: every trade climbs down the timeframes, on candles that are still forming.
 
 1 hour and 4 hours     trend or sideways. Trades go with the trend; sideways, only from the edge of the range back inside.
-15 minutes             the setup. The ideas from the videos are looked for here.
+15 minutes             the setup. The ideas from the videos are looked for here. At least one must have a clear reason: somebody on the other
+                       side who has to trade. A chart pattern may support a setup but never starts one.
 5 minutes              the entry: price breaks the previous 5-minute candle our way, and live orders are behind it.
 
 swing        a 15-minute setup confirmed on 5 minutes. The target is a level of the 1- or 4-hour chart and may be days away. It is closed at
@@ -21,6 +22,14 @@ NAMES = ("swing", "step_scalp", "pullback")
 GO, SOON = 900.0, 3600.0                          # seconds: when to step down, and how long a setup waits
 REST = {"swing": 1800.0, "step_scalp": 900.0, "pullback": 1800.0}
 SHARE = {"swing": 1.0, "step_scalp": 0.5, "pullback": 0.4}
+DAY = 86400.0                                     # a price that was traded may be traded again after this long
+# Who is on the other side, and why must they trade? Every other idea is a chart pattern or a level.
+REASONS = {"sweep of the last": "stop-losses were forced out", "left its range": "the wrong side has to get out", "return to the broken": "those who sold the break are stuck"}
+
+
+def because(why: str) -> list[str]:
+    """The ideas in a text that have a clear reason."""
+    return [k for k in REASONS if k in why]
 
 
 @dataclass(slots=True)
@@ -108,14 +117,40 @@ def _sweep(c: list[ClosedCandle], side: int, price: float, atr: float) -> float 
     return None
 
 
+def _returned(n: Now, v: View, side: int) -> tuple[float, str] | None:
+    """The old ceiling is the new floor (reel "liquidity walls"): price closed beyond a turning point of the 4- or 1-hour chart, left it, and is back at it now."""
+    a, p, done = v.atr, n.price, v.c[:-1]
+    out = lambda c: c.high if side > 0 else c.low  # noqa: E731
+    back = lambda c: c.low if side > 0 else c.high  # noqa: E731
+    tip = min((back(x) for x in v.c[-2:]), key=lambda x: side * x)
+    for k in ("4h", "1h"):
+        b = n.tf[k].c[:-1]
+        for i in range(len(b) - 3, 1, -1):
+            x = out(b[i])
+            if any(side * (out(c) - x) > 0 for c in b[i - 2:i + 3]) or side * (x - out(b[i - 1])) <= 0:
+                continue                                             # not a turning point
+            if not 0 < side * (p - x) <= 0.8 * a or side * (tip - x) > 0.25 * a:
+                continue                                             # price is not at it
+            m = next((m for m in range(len(done) - 1, -1, -1) if side * (done[m].close - x) <= 0), None)      # the last close on the old side
+            if m is None or len(done) - m < 3 or done[m].start < b[i].end:
+                continue
+            after = done[m + 1:]
+            if max(side * (out(c) - x) for c in after) >= a and side * (after[0].close - x) >= 0.1 * a and min(side * (back(c) - x) for c in [*after[1:], v.c[-1]]) >= -0.3 * a:
+                return x - side * 0.3 * a, f"return to the broken {k} {'high' if side > 0 else 'low'}"
+    return None
+
+
 def find(n: Now, v: View, side: int, name: str) -> tuple[float, list[str]] | None:
-    """Every idea that sees a setup here for this side, and the price that would prove them wrong."""
+    """Every idea that sees a setup here for this side, those with a clear reason first, and the price that would prove them wrong."""
     a, p, seen = v.atr, n.price, []
     low = lambda k: min(x.low for x in v.c[-k:]) if side > 0 else max(x.high for x in v.c[-k:])  # noqa: E731
     way = "up" if side > 0 else "down"
     tip = _sweep(v.c, side, p, a)
     if tip is not None:
         seen.append((tip, f"{name} sweep of the last {'low' if side > 0 else 'high'}"))
+    got = _returned(n, v, side) if name == "15m" else None
+    if got:
+        seen.append(got)
     for s, lo, hi, what in v.zones:
         near, far = (hi, lo) if side > 0 else (lo, hi)
         if s == side and side * (low(2) - near) <= 0.1 * a and side * (p - far) > 0 and side * (p - near) <= 0.5 * a:
@@ -134,7 +169,7 @@ def find(n: Now, v: View, side: int, name: str) -> tuple[float, list[str]] | Non
     if not ok:
         return None
     edges = sorted((side * (p - e), e) for e, _ in ok)
-    return edges[len(edges) // 2][1], [t for _, t in ok]
+    return edges[len(edges) // 2][1], sorted((t for _, t in ok), key=lambda t: not because(t))
 
 
 def confirmed(n: Now, v: View, side: int) -> bool:
@@ -163,7 +198,8 @@ def levels(n: Now, side: int) -> list[float]:
 class Steps:
     setup: Setup | None = None
     last: dict[str, float] = field(default_factory=dict)
-    used: set[float] = field(default_factory=set)
+    used: dict[float, float] = field(default_factory=dict)      # price areas that were traded, and when
+    passed: dict[float, str] = field(default_factory=dict)       # areas that had only a chart pattern
     now: str = ""
 
     def _free(self, k: str, ts: float) -> bool:
@@ -178,7 +214,7 @@ class Steps:
             self.last[k] = n.ts - REST[k] + 300                     # no target worth its costs: asked again in five minutes
             return None
         self.last[k] = n.ts
-        self.used.add(key)
+        self.used[key] = n.ts
         tags = dict(share=SHARE[k], lasts=3600.0) | ({"hold": hold} if hold else {"overnight": True})
         return Idea("NIFTY", Side(side), k, n.price, n.price - side * risk, n.price + side * goal, int(n.ts), int(n.ts) + 60, tuple(why.split("; ")), a, needs_touch=False, tags=tags)
 
@@ -226,8 +262,12 @@ class Steps:
             if f is None or (not t.side and len(f[1]) < 2):
                 continue
             key = float(round(side * f[0] / max(q.atr, 1e-9)))
-            if key not in self.used:
-                return Setup(side, f[0], f[1], n.ts, key)
+            if n.ts - self.used.get(key, -1e12) < DAY:
+                continue
+            if not any(because(x) for x in f[1]):
+                self.passed.setdefault(key, ", ".join(f[1]))
+                continue
+            return Setup(side, f[0], f[1], n.ts, key)
         return None
 
     def _back(self, n: Now, q: View, five: View, one: View, side: int, t: Trend) -> list[Idea]:
@@ -238,5 +278,5 @@ class Steps:
         tip = _sweep(five.c, side, n.price, five.atr)
         if tip is None or not confirmed(n, one, side):
             return []
-        i = self._idea(n, "pullback", side, tip, five.atr, [far], f"{t.why}; 15m ran {far / q.atr:.1f} ranges ahead of its average and the 5m turned; 1m entry", round(n.ts / 60) + 0.7, 3600.0)
+        i = self._idea(n, "pullback", side, tip, five.atr, [far], f"{t.why}; 15m ran {far / q.atr:.1f} ranges ahead of its average, 5m sweep of the last {'low' if side > 0 else 'high'}; 1m entry", round(n.ts / 60) + 0.7, 3600.0)
         return [i] if i else []

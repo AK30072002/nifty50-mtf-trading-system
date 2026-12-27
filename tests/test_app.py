@@ -72,7 +72,7 @@ def test_unknown_settings_are_refused(tmp_path):
     (tmp_path / "s.toml").write_text("[risk]\ncapitl = 5\n")
     with pytest.raises(ValueError):
         load_settings(tmp_path / "s.toml")
-    assert load_settings("config/settings.toml").risk.capital == 20000
+    assert load_settings("config/settings.toml").risk.capital == 50000
 
 
 def test_recorded_ticks_replay_to_the_same_trades(tmp_path):

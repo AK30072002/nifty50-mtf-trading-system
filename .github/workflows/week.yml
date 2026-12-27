@@ -1,0 +1,74 @@
+# NIFTY and the 50 stocks on live prices with paper money, each market day of the test. No code path here can place an order.
+# Needs one secret, UPSTOX_ACCESS_TOKEN: the free, read-only Upstox Analytics Token.
+name: One-week live paper test
+
+on:
+  schedule:                 # GitHub can be late or skip one, so there are three. Times are UTC: 7:47, 8:17 and 8:47 AM in India
+    - cron: "17 2 * * 1-5"
+    - cron: "47 2 * * 1-5"
+    - cron: "17 3 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      check:
+        description: Only test the connection to Upstox and rehearse for a minute and a half
+        type: boolean
+        default: false
+      failed:
+        description: Leave this as it is
+        default: "0"
+
+permissions:
+  contents: write           # the branch "results"
+  issues: write             # the question whether a trade may stay overnight
+  actions: write            # to start the afternoon part
+
+concurrency:
+  group: week-${{ inputs.check }}
+
+env:
+  TEST: week-1
+  FIRST: "2026-12-28"
+  LAST: "2027-01-01"
+  VERSION: week-1           # the frozen version of the code
+  UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN || secrets.UPSTOX_ANALYTICS_TOKEN }}
+
+jobs:
+  part:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.VERSION }}
+      - run: python3 -m venv .venv && .venv/bin/pip install -q .
+      - if: inputs.check
+        run: .venv/bin/n50 check && .venv/bin/n50 week --test x --first "$FIRST" --last "$LAST" --rehearse 90
+      - id: run
+        if: ${{ !inputs.check }}
+        run: |
+          git config user.name "AJAIKRISHNA V A"
+          git config user.email "ajaikrishna15718@gmail.com"
+          .venv/bin/n50 week --test "$TEST" --first "$FIRST" --last "$LAST"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - if: ${{ !cancelled() && steps.run.outputs.again }}
+        run: cat data/out/README.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Start the next part of the day
+        if: ${{ !cancelled() && steps.run.outputs.again == 'yes' }}
+        env:
+          TOKEN: ${{ github.token }}
+          BEFORE: ${{ inputs.failed || '0' }}
+          WENT: ${{ steps.run.outcome }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, time, urllib.request
+          e = os.environ
+          failed = 0 if e["WENT"] == "success" else int(e["BEFORE"]) + 1
+          if failed > 3:
+              sys.exit("Four parts in a row broke off. Nothing more is started today.")
+          time.sleep(60 * failed)
+          body = dict(ref=e["VERSION"], inputs=dict(failed=str(failed)))
+          r = urllib.request.Request(f"{e['GITHUB_API_URL']}/repos/{e['GITHUB_REPOSITORY']}/actions/workflows/week.yml/dispatches", json.dumps(body).encode(),
+                                     {"Authorization": f"Bearer {e['TOKEN']}", "Accept": "application/vnd.github+json"})
+          print("Next part:", urllib.request.urlopen(r, timeout=30).status)
+          PY

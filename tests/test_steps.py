@@ -11,7 +11,7 @@ from n50.context.options import Contract
 from n50.market.clock import epoch, ist_date, next_trading_day
 from n50.market.model import ClosedCandle, Side
 from n50.signals.idea import Idea
-from n50.signals.steps import Now, Setup, Steps, View, confirmed, trend
+from n50.signals.steps import Now, Setup, Steps, View, _returned, because, confirmed, find, trend
 from n50.store import Journal
 from n50.trade.desk import Position
 from n50.trade.pricing import ModelOptions
@@ -66,6 +66,30 @@ def test_a_small_put_while_the_15_minutes_run_ahead():
     n = climbing(tf={**n.tf, "15m": q, "5m": five, "1m": one}, stocks=-1)
     i = next(i for i in Steps().look(n) if i.strategy == "pullback")
     assert i.side is Side.SHORT and i.target == 25_940 and i.stop > 26_014 and i.tags["share"] == .4
+
+
+def test_a_chart_pattern_never_starts_a_trade_but_may_support_one():
+    n, s = climbing(), Steps()
+    calm = replace(view([*[25_700.0 + 12 * k for k in range(25)], 26_003.0], way="up", last=(26_003, 26_008, 25_998, 26_000)), fast=25_998.0, slow=25_960.0)
+    only = climbing(tf={**n.tf, "15m": calm})
+    assert find(only, calm, 1, "15m")[1] == ["15m pullback to its average"]
+    assert s.look(only) == [] and s.setup is None and list(s.passed.values()) == ["15m pullback to its average"]
+    q = replace(n.tf["15m"], fast=25_998.0, slow=25_960.0)
+    both = find(climbing(tf={**n.tf, "15m": q}), q, 1, "15m")[1]
+    assert both[0] == "15m sweep of the last low" and "15m pullback to its average" in both and because("; ".join(both)) == ["sweep of the last"]
+
+
+def test_the_old_ceiling_is_the_new_floor():
+    n, x = climbing(), 25_985.0
+    hour = view([25_900.0, 25_950.0, x - 2, 25_950.0, 25_930.0, 25_940.0, 26_040.0], way="up", seconds=3600)      # its high at 25,985 is a turning point
+
+    def go(closes, low=25_987.0):
+        q = view(closes, 30.0, "up", last=(25_996, 26_001, low, 26_000))
+        q.c[:] = [replace(c, start=c.start + 4 * 3600, end=c.end + 4 * 3600) for c in q.c]
+        return _returned(replace(n, tf={**n.tf, "1h": hour, "4h": view([25_700.0] * 9, seconds=14400)}), q, 1)
+    assert go([25_930.0, 25_970.0, 25_994.0, 26_030.0, 26_015.0, 25_996.0]) == (x - 9, "return to the broken 1h high")
+    assert go([25_930.0, 25_970.0, 25_994.0, 26_004.0, 26_000.0, 25_996.0]) is None                 # never really left it
+    assert go([25_930.0, 25_970.0, 25_994.0, 26_030.0, 26_015.0, 25_996.0], 25_970.0) is None       # fell back through it
 
 
 # -- overnight -------------------------------------------------------------------------------------

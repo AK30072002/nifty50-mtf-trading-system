@@ -12,8 +12,8 @@ breadth_need = 0.55        # share of index weight that must agree with an index
 model_iv = 0.14            # used only when backtesting without real option prices
 
 [risk]
-capital = 20000.0          # paper money
-max_risk_share = 0.10      # up to 10% of capital on one trade
+capital = 50000.0          # paper money
+max_risk_share = 0.05      # up to 5% of capital (₹2,500) on one trade; a scalp half of it, a pullback trade two fifths
 max_day_loss_share = 0.20  # stop for the day after losing 20%
 max_losing_trades = 3
 trial_day_share = 0.10     # setups still on trial may lose at most this much of the capital in a day

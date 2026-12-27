@@ -9,8 +9,8 @@ The system watches live orders in the 50 NIFTY stocks and paper trades options o
 | Decision | Choice | Effect |
 | --- | --- | --- |
 | What to trade | Buying NIFTY options and options on the 50 stocks | Loss is limited to the premium. Option selling needs margin beyond this capital |
-| Capital | ₹20,000 of paper money | One position at a time |
-| Risk | Up to 10% of capital per trade, 20% per day, three losing trades a day | Stops have room: never closer than one average 5-minute range |
+| Capital | ₹50,000 of paper money | One position at a time |
+| Risk | Up to 5% of capital (₹2,500) per trade, 20% per day, three losing trades a day | Stops have room: never closer than one average 5-minute range |
 | Futures scalping | The signal comes from NIFTY price and futures order flow; an option carries the trade | Charges fall from about 15 index points to about 2, and no futures margin is needed |
 | Closing auction | Paper only, at most ₹1,500 of premium | It cannot reach real money, whatever its results |
 | Testing | Live market only, on paper money | Every setup is scored on live prices, and a setup that keeps losing is watched instead of traded |
@@ -89,7 +89,7 @@ All on candles that are still forming.
 | Step | Timeframe | Question |
 | --- | --- | --- |
 | Trend | 1 hour and 4 hours | Up, down or sideways? With a trend, only trades that go with it. Sideways, only from the edge of the range back inside |
-| Setup | 15 minutes | Sweep, fair value gap, order block, pullback to the average, a level that holds, or a range that breaks. One is enough with a trend, sideways two must agree |
+| Setup | 15 minutes | At least one setup with a clear reason, meaning somebody on the other side has to trade: a sweep (stop-losses forced out), a range that breaks (the wrong side gets out), or the return to a broken high or low of the 1- or 4-hour chart. A fair value gap, order block, pullback to the average or level may support it but never starts a trade. Sideways two ideas must agree |
 | Entry | 5 minutes | Price breaks the previous 5-minute candle our way, and the live orders of the 50 stocks or the future are behind it |
 
 - **15m setup, 5m entry** is the main trade. Its target is a level of the 1- or 4-hour chart and may be days away.
@@ -122,7 +122,7 @@ A setup that has to wait is still followed on the scoreboard as “while waiting
 | Order flow (NIFTY option) | Orders in the 50 stocks lean one way, at least four more pieces of live evidence agree than disagree, neither VWAP nor futures orders disagree, and the live odds for that side are at least 50% | 1:2 target, stop, 3:20 PM, or when stock and futures orders turn round |
 | Stock block (stock option) | One of the top three stocks on either side. A burst of at least 2.5 times the usual trade leaves a price zone, then price moves out of it on the right side of VWAP with orders still coming | 1:2 target, stop behind the zone, 3:20 PM, or when momentum fades |
 
-Day trend comes from [the reel’s list](reel.md) and has 13 years of history behind it. It now acts inside the forming candle too. The other three are on trial: one lot each, at most ₹2,000 lost on trial trades in a day, until 30 live results are in. After that they trade only if the evidence makes them worth their costs. The chart setups follow the same rule, without a trial.
+Day trend comes from [the reel’s list](reel.md) and has 13 years of history behind it. It now acts inside the forming candle too. The other three are on trial: one lot each, at most ₹5,000 lost on trial trades in a day, until 30 live results are in. After that they trade only if the evidence makes them worth their costs. The chart setups follow the same rule, without a trial.
 
 **Open projects checked**
 
@@ -141,7 +141,7 @@ Every trade is valued before it is taken. A trade with an average result below z
 1. **Movement.** A forecast from the last 5 minutes, half hour, today, yesterday, the last week and India VIX.
 2. **Endings.** The forecast and the odds give the chance of stop, target or running out of time.
 3. **Option price at each ending**, including the value lost to time, the bid-ask gap, slippage and charges.
-4. **Contract.** The strike and expiry with the best average, from the next two NIFTY expiries, that fits the ₹2,000 risk limit.
+4. **Contract.** The strike and expiry with the best average, from the next two NIFTY expiries, that fits the ₹2,500 risk limit.
 5. **Size.** One lot on this account. A larger account takes up to half of what Kelly’s rule allows. With real money, a trade that is too big for the account is refused.
 
 The open trade shows its chance of a profit, average result, average loss in the worst 1 in 20 cases, and the capital it needs to be a sensible bet.
