@@ -1,25 +1,30 @@
 # Notes beside the one-week test: why each trade and signal went as it did, large moves that were missed, and the news.
-# It reads the published results and public pages without any login, and writes only to the branch "watch". It cannot start, stop or change the test.
+# It reads the published results and public pages without any login, and writes only to the branch "watch". It never starts, stops or changes the test.
 name: Watcher
 
 on:
-  schedule:                 # every half hour while the market is open and shortly after, 9:47 AM to 4:47 PM in India
-    - cron: "17,47 4-11 * * 1-5"
+  schedule:                 # on market days around 9:20 AM in India; GitHub's timer can be late or skip a turn, so it can also be started by hand
+    - cron: "49 3 * * 1-5"
+    - cron: "19 5 * * 1-5"
+    - cron: "49 10 * * 1-5"
   workflow_dispatch:
 
-permissions:
-  contents: write           # the branch "watch"
+permissions: {}
 
 concurrency:
-  group: watch
+  group: watch              # one part at a time
 
 jobs:
-  notes:
+  notes:                    # every half hour until 4:40 PM
+    permissions:
+      contents: write       # the branch "watch"
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 350
+    outputs:
+      again: ${{ steps.loop.outputs.again }}
     steps:
       - id: day
-        run: '[ "$(date +%Y%m%d)" -le 20270104 ] && echo "on=yes" >> "$GITHUB_OUTPUT" || echo "The week is over."'
+        run: '[ "$(date +%Y%m%d)" -ge 20261229 ] && [ "$(date +%Y%m%d)" -le 20270101 ] && echo "on=yes" >> "$GITHUB_OUTPUT" || echo "Not a day of the test."'
       - if: steps.day.outputs.on
         uses: actions/checkout@v4
         with:
@@ -29,20 +34,26 @@ jobs:
         with:
           ref: watch
           path: out
-      - if: steps.day.outputs.on
+      - id: loop
+        if: steps.day.outputs.on
         run: |
           python3 -m venv .venv && .venv/bin/pip install -q .
-          mkdir -p /tmp/results
-          if [ -n "$(git ls-remote --heads origin results)" ]; then
-            git fetch -q --depth 1 origin results
-            for f in journal.db test.json; do git show "FETCH_HEAD:$f" > "/tmp/results/$f" || rm -f "/tmp/results/$f"; done
-          fi
-          .venv/bin/watch --results /tmp/results --out out
-          cd out
-          git config user.name "AJAIKRISHNA V A"
-          git config user.email "ajaikrishna15718@gmail.com"
-          git checkout -q --orphan new
-          git add -A
-          git commit -qm "Notes $(TZ=Asia/Kolkata date '+%d %b %H:%M')"
-          git push -q -f origin new:watch
-          cat README.md >> "$GITHUB_STEP_SUMMARY"
+          git -C out config user.name "AJAIKRISHNA V A"
+          git -C out config user.email "ajaikrishna15718@gmail.com"
+          ./watch-loop.sh
+
+  next:                     # may start the next part of this watcher, nothing else
+    needs: notes
+    if: ${{ !cancelled() && needs.notes.outputs.again }}
+    permissions:
+      actions: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - env:
+          TOKEN: ${{ github.token }}
+          WENT: ${{ needs.notes.result }}
+        run: |
+          [ "$WENT" = success ] || sleep 300
+          curl -sSf --retry 5 --retry-all-errors -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/watch.yml/dispatches" -d '{"ref":"main"}'
