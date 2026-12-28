@@ -1,0 +1,14 @@
+# Runs when the branch "watcher" changes. It cannot touch the test or its results.
+name: Watcher check
+on:
+  push:
+    branches: [watcher]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 probe.py
