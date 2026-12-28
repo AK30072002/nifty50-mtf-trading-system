@@ -195,7 +195,7 @@ def look(c: Case, ch: Chart, od: Orders, news: list[dict], br: Breadth | None = 
             c.warn[k] = f"price had {other} {_num(m, c.market)} in the last {name}, {abs(z):.1f} times the usual move"
     o = f["orders"][15]
     if o is not None and s * o <= -0.05:
-        c.warn["orders"] = f"{abs(o):.0%} more was {'sold' if s > 0 else 'bought'} than {did} in the last 15 minutes"
+        c.warn["orders"] = f"by an estimate from volume, {abs(o):.0%} more was {'sold' if s > 0 else 'bought'} than {did} in the last 15 minutes"
     f["stocks"] = up = br.up(t) if br and c.market == NIFTY else None
     if up is not None and (up if s > 0 else 1 - up) < 0.4:
         c.warn["stocks"] = f"{1 - up if s > 0 else up:.0%} of NIFTY by weight had {'fallen' if s > 0 else 'risen'}"

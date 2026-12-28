@@ -25,25 +25,24 @@ jobs:
         with:
           ref: watcher
       - if: steps.day.outputs.on
+        uses: actions/checkout@v4
+        with:
+          ref: watch
+          path: out
+      - if: steps.day.outputs.on
         run: |
           python3 -m venv .venv && .venv/bin/pip install -q .
-          mkdir -p /tmp/results out
+          mkdir -p /tmp/results
           if [ -n "$(git ls-remote --heads origin results)" ]; then
             git fetch -q --depth 1 origin results
             for f in journal.db test.json; do git show "FETCH_HEAD:$f" > "/tmp/results/$f" || rm -f "/tmp/results/$f"; done
           fi
-          if [ -n "$(git ls-remote --heads origin watch)" ]; then
-            git fetch -q --depth 1 origin watch
-            git archive FETCH_HEAD | tar x -C out
-          fi
           .venv/bin/watch --results /tmp/results --out out
-          [ -f out/README.md ] || exit 0
-          cat out/README.md >> "$GITHUB_STEP_SUMMARY"
-          url="$(git remote get-url origin)"; auth="$(git config --get http.https://github.com/.extraheader || true)"
-          cd out && git init -q -b watch .
+          cd out
           git config user.name "AJAIKRISHNA V A"
           git config user.email "ajaikrishna15718@gmail.com"
-          [ -z "$auth" ] || git config http.https://github.com/.extraheader "$auth"
+          git checkout -q --orphan new
           git add -A
           git commit -qm "Notes $(TZ=Asia/Kolkata date '+%d %b %H:%M')"
-          git push -q -f "$url" watch
+          git push -q -f origin new:watch
+          cat README.md >> "$GITHUB_STEP_SUMMARY"
