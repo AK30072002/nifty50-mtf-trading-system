@@ -191,8 +191,16 @@ class Feeds:
             except Exception as e:
                 self._say(name, f"failing: {type(e).__name__}")
         for name, body in got.items():
-            self.e.tell(lambda n=name, b=body: self.e.news.parse(b, n))
+            self.e.tell(lambda n=name, b=body: self._read(n, b))
         return 120.0
+
+    def _read(self, name: str, body: bytes) -> None:
+        """A page that arrives cut off or broken is left out and asked for again two minutes later. It must never stop the trading."""
+        try:
+            self.e.news.parse(body, name)
+        except Exception as e:
+            self.e.status[name] = f"failing: {type(e).__name__}"
+            log.warning("%s could not be read: %s", name, e)
 
 
 class UpstoxFeeds(Feeds):
