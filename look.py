@@ -1,16 +1,21 @@
-"""Prices only: does the shared data flow work with the read-only token? Prints no secrets."""
-import time
+"""Prices only: is the data flow quick enough for all stocks with options? Prints no secrets."""
+import time, collections
+from concurrent.futures import ThreadPoolExecutor
+import league.engine as E
 from league.data import India, token
 i=India(token()); t=time.time(); ms=i.load(t); print(len(ms),"markets",round(time.time()-t,1),"s")
-import collections; print(collections.Counter(x["group"] for x in ms.values())); print({k:ms[k]["name"] for k in list(ms)[:12]})
-t=time.time(); got=i.poll(t,list(ms)); print("poll",len(got),round(time.time()-t,2),"s"); print({k:(v["bars"][0].c,v["bars"][0].oi,round(v["book"],2)) for k,v in got.items() if k in("NIFTY","SENSEX","BANKNIFTY","RELIANCE","CRUDEOIL","NATURALGAS","GOLDM","SILVERM")}); print("missing",[k for k in ms if k not in got][:20])
-for k in ("CRUDEOIL","NATURALGAS","GOLDM","SILVERM"):
-    p=got[k]["bars"][0].c
-    for side in (1,-1):
-        cs=i.contracts(k,side,p,120,time.time()); q=i.quotes(cs)
-        for c in cs:
-            x=q.get(c.key); print(k,p,c.symbol,"worth",c.worth,x and (x.bids[:3],x.asks[:3],x.last,x.oi))
-h=i.history("CRUDEOIL",time.time()); print("history",len(h),h[-1]); 
-for k in ("NIFTY","RELIANCE","SENSEX"):
-    p=got[k]["bars"][0].c; cs=i.contracts(k,1,p,120,time.time()+15*3600); q=i.quotes(cs); print(k,p,[(c.symbol,c.worth,(q[c.key].bids[:1],q[c.key].asks[:1],q[c.key].last)) for c in cs if c.key in q])
-raw=i._quotes([ms["CRUDEOIL"]["chart"]]); print(raw)
+t=time.time(); e=E.Engine(time.time); bad=[]
+def one(k):
+    try: return k,i.history(k,time.time())
+    except Exception as x: return k,x
+with ThreadPoolExecutor(8) as p:
+    for k,h in p.map(one,ms):
+        if isinstance(h,Exception) or not h: bad.append((k,str(h)[:60]))
+        else: e.add(i,k,ms[k]["group"],ms[k]["name"],h)
+print("history",len(e.markets),"in",round(time.time()-t),"s; bad",bad[:10])
+E.may_enter=lambda g,n:True
+for n in range(4):
+    t=time.time(); got=i.poll(t,list(e.markets)); a=time.time(); e.step(time.time(),got); print("poll",round(a-t,2),"step",round(time.time()-a,2),"signals",len(e.following),"open",sum(len(x.open) for x in e.accounts.values()),"requests",len(i.live.calls),dict(e.errors),e.last_error); time.sleep(3)
+print(collections.Counter(f.rule for f in e.following)); print(e.said)
+for a in e.accounts.values():
+    for p in a.open[:1]: print(a.who,p.contract.symbol,p.lots,p.pay,round(p.paid),round(p.risk),p.why[:80])
