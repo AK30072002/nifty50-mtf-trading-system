@@ -14,6 +14,8 @@ with ThreadPoolExecutor(8) as p:
         else: e.add(i,k,ms[k]["group"],ms[k]["name"],h)
 print("history",len(e.markets),"in",round(time.time()-t),"s; bad",bad[:10])
 E.may_enter=lambda g,n:True; E.is_open=lambda g,n:True; E.close_all=lambda g,n:n+7200
-for n in range(6):
-    t=time.time(); got=i.poll(t,list(e.markets)); a=time.time(); e.step(time.time(),got); print("poll",round(a-t,2),"step",round(time.time()-a,2),"signals",len(e.following),"own trades",len(e.each.open),"open",sum(len(x.open) for x in e.accounts.values()),"combos",len(e.combos.purses),"requests",len(i.live.calls),dict(e.errors),e.last_error); time.sleep(4)
-print(collections.Counter(f.rule for f in e.following).most_common(20)); print(e.said)
+for n in range(8):
+    t=time.time(); got=i.poll(t,list(e.markets)); a=time.time(); e.step(time.time(),got); print("poll",round(a-t,2),"step",round(time.time()-a,2),"signals",len(e.following),"own trades",len(e.own),"open",sum(len(x.open) for x in e.accounts.values()),"accounts",len(e.combos.purses),"requests",len(i.live.calls),dict(e.errors),e.last_error); time.sleep(4)
+print(collections.Counter(f.rule for f in e.following).most_common(15)); print(e.said); print("mates",collections.Counter(len(f.mates) for f in e.following))
+import json,lzma,resource
+t=time.time(); b=json.dumps(e.pack(),default=lambda o:o.item()).encode(); z=lzma.compress(b,preset=1); print("state",len(b)//1000,"KB",len(z)//1000,"KB in",round(time.time()-t,1),"s; memory",resource.getrusage(resource.RUSAGE_SELF).ru_maxrss//1000,"MB")

@@ -7,7 +7,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -m venv .venv && .venv/bin/pip install -q . && .venv/bin/python look.py && .venv/bin/league --minutes 6 --out /tmp/x && grep -vE "₹0 | 0 | – | ₹0" /tmp/x/README.md | head -90 | cut -c1-260
+      - run: python3 -m venv .venv && .venv/bin/pip install -q . && .venv/bin/python look.py && .venv/bin/league --minutes 4 --out /tmp/x && grep -vE "₹0 | 0 | – | ₹0" /tmp/x/README.md | head -90 | cut -c1-260
         env:
           PYTHONUNBUFFERED: "1"
           UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN || secrets.UPSTOX_ANALYTICS_TOKEN }}
