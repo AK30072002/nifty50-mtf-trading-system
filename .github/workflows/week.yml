@@ -3,10 +3,6 @@
 name: One-week live paper test
 
 on:
-  schedule:                 # GitHub can be late or skip one, so there are three. Times are UTC: 7:47, 8:17 and 8:47 AM in India
-    - cron: "17 2 * * 1-5"
-    - cron: "47 2 * * 1-5"
-    - cron: "17 3 * * 1-5"
   workflow_dispatch:
     inputs:
       check:

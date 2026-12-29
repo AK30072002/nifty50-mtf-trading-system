@@ -1,0 +1,32 @@
+# The safety net: looks from time to time whether everything that should run is running, and starts it again only if nothing is.
+# GitHub's timer can be hours late. That does no harm here: a late look finds all in order and ends quietly.
+name: Timer
+
+on:
+  schedule:
+    - cron: "23 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          active() { gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$1/runs?per_page=30" --jq '[.workflow_runs[] | select(.status != "completed")] | length' || echo unknown; }
+          keep() {                         # file, branch, further inputs as JSON
+            [ "$(active "$1")" = 0 ] || { echo "$1 is running."; return; }
+            sleep 90                       # perhaps one part has just ended and the next is about to begin
+            [ "$(active "$1")" = 0 ] || { echo "$1 is running."; return; }
+            jq -nc --arg r "$2" --argjson i "$3" '{ref: $r, inputs: $i}' | gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/$1/dispatches" --input - && echo "$1 was not running. Started." || echo "$1 could not be started now."
+          }
+          day=$(TZ=Asia/Kolkata date +%Y%m%d) at=$(TZ=Asia/Kolkata date +%-H%M)
+          [ "$day" -ge 20261229 ] && [ "$day" -le 20270101 ] || { echo "Not a day of the test."; exit 0; }
+          [ "$at" -ge 700 ] && [ "$at" -le 1500 ] && keep week.yml week-1 '{}'
+          [ "$at" -ge 900 ] && [ "$at" -le 1600 ] && keep watch.yml main '{}'
+          exit 0
