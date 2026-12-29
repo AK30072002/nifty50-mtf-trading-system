@@ -163,3 +163,29 @@ def test_india_vix(made, tmp_path):
     def no(url):
         raise OSError
     assert archive.add_vix(a, OPEN + 8 * 3600, no) == ["India VIX: OSError"] and len(a["vix"]) == 2
+
+
+def test_the_videos_trade_is_followed(made, tmp_path):
+    from watcher import follow
+    a, _ = made
+    before = [r for r in a["candles"][NIFTY] if r[0] < OPEN]
+    last = [r for r in before if r[0] >= before[-1][0] - 6 * 3600 - 900]
+    for r, c in zip(last, np.r_[np.full(200, 25006.0), np.linspace(25006, 25200, 40), np.full(133, 25206.0), 25236.0, 25266.0]):
+        r[1:5] = [c, c + 4, c - 4, c]
+    path = np.r_[np.full(60, 25290.0), np.linspace(25290, 25212, 40), 25208, 25206, 25207, 25208, 25209, 25210, 25212, 25216, 25224, np.linspace(25226, 25330, 266)]
+    today = [r for r in a["candles"][NIFTY] if r[0] >= OPEN]
+    for i, (r, c) in enumerate(zip(today, path)):
+        o = path[i - 1] if i else c
+        r[1:5] = [o, max(o, c) + 1, min(o, c) - 1, float(c)]
+    ps = [p for p in follow.run(a["candles"], DAY, OPEN + 7 * 3600) if p.market == NIFTY and p.kind == "video"]
+    assert len(ps) == 1 and ps[0].side == 1 and ps[0].how == "target" and ps[0].move == 2 * ps[0].stop and ps[0].r > 0
+    p = ps[0]
+    cut = {k: [r for r in v if r[0] + 60 <= p.ts] for k, v in a["candles"].items()}      # known at the second of the entry, and not changed later
+    q = next(q for q in follow.run(cut, DAY, p.ts) if q.market == NIFTY and q.kind == "video")
+    assert (q.entry, q.stop, q.ts, q.how) == (p.entry, p.stop, p.ts, "open")
+    early = {k: [r for r in v if r[0] + 60 <= p.ts - 60] for k, v in a["candles"].items()}
+    assert not [q for q in follow.run(early, DAY, p.ts - 60) if q.market == NIFTY and q.kind == "video"]
+    cs, charts, orders = cases.build(a, [], OPEN + 7 * 3600)
+    notes.write(a, cs, charts, orders, tmp_path / "out", OPEN + 7 * 3600, [])
+    front = (tmp_path / "out/README.md").read_text()
+    assert "The video's own trade, tested live" in front and "Too few yet" in front and (tmp_path / "out/data/video-trades.csv").read_text().count("\n") > 1

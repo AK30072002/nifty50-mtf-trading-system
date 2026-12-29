@@ -8,7 +8,9 @@ from pathlib import Path
 
 import numpy as np
 
-from . import moves
+from n50.market.clock import ist_date
+
+from . import follow, moves
 from .archive import Orders
 from .busy import BANDS, SPOT, band
 from .cases import END, WARN, Case, cause, reasons
@@ -217,7 +219,7 @@ def ideas(cs: list[Case]) -> list[str]:
     return out
 
 
-def front(a: dict, cs: list[Case], told: list[dict], charts: dict[str, Chart], now: float, wrong: list[str]) -> str:
+def front(a: dict, cs: list[Case], told: list[dict], charts: dict[str, Chart], now: float, wrong: list[str], papers: list[follow.Paper]) -> str:
     own = [c for c in cs if c.account]
     done = [c for c in own if c.trade["exit_ts"]]
     lost = [c for c in done if c.trade["net"] <= 0]
@@ -246,7 +248,7 @@ def front(a: dict, cs: list[Case], told: list[dict], charts: dict[str, Chart], n
         out += ["\n## Which warnings tell losers from winners", "", "All followed signals of all setups. Results after costs, in units of the stop. This table decides what is worth a rule after the weekly report. With so many warnings tested at once, one of them looks good by luck now and then, so only \"quite clear\" counts.", "",
                 _table(["Warning", "Signals with it", "Won", "Average", "Without it", "Won", "Average", "What it says"],
                        [[WARN[r["key"]], r["n"], f"{r['win']:.0%}", f"{r['mean']:+.2f}", r["n0"], f"{r['win0']:.0%}", f"{r['mean0']:+.2f}", _says(r)] for r in ws], (1, 2, 3, 4, 5, 6))]
-    out += ideas(cs)
+    out += follow.told(papers, _table) + ideas(cs)
     rows = []
     for s in SETUPS:
         v = [c for c in cs if c.setup == s and c.end]
@@ -297,7 +299,11 @@ def write(a: dict, cs: list[Case], charts: dict[str, Chart], orders: dict[str, O
     (folder / "charts").mkdir(exist_ok=True)
     days = sorted({int((t + 19800) // 86400) for t in charts[NIFTY].t if t >= a["began"] - 3600}) if NIFTY in charts else []
     told = [moves.tell(m, cs) for d in days for m in moves.find(charts[NIFTY], NIFTY, d * 86400 + 13500, close_of(d * 86400 + 13500))]        # each day for itself: nobody can trade the gap overnight
-    (folder / "README.md").write_text(front(a, cs, told, charts, now, wrong))
+    try:
+        papers = follow.run(a["candles"], ist_date(a["began"]), now)
+    except (ValueError, IndexError, KeyError, ZeroDivisionError) as x:                      # a fault here must not cost the other notes
+        papers, wrong = [], [*wrong, f"the video's trade: {type(x).__name__}"]
+    (folder / "README.md").write_text(front(a, cs, told, charts, now, wrong, papers))
     by = defaultdict(list)
     for c in cs:
         by[page_of(c)].append(c)
@@ -332,6 +338,7 @@ def write(a: dict, cs: list[Case], charts: dict[str, Chart], orders: dict[str, O
                                     "Empty where the market was closed or the hour is not over.\n\n" + hit + "\n" + _table(["India time", "Headline", "Source", "NIFTY 50", "Stocks named"], news))
     (folder / "data").mkdir(exist_ok=True)
     (folder / "data" / "signals.csv").write_text(sheet(cs))
+    (folder / "data" / "video-trades.csv").write_text(follow.sheet(papers))
 
 
 def tone_right(a: dict, charts: dict[str, Chart], now: float) -> str:
