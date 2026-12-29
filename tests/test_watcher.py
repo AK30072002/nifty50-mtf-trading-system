@@ -189,3 +189,15 @@ def test_the_videos_trade_is_followed(made, tmp_path):
     notes.write(a, cs, charts, orders, tmp_path / "out", OPEN + 7 * 3600, [])
     front = (tmp_path / "out/README.md").read_text()
     assert "The video's own trade, tested live" in front and "Too few yet" in front and (tmp_path / "out/data/video-trades.csv").read_text().count("\n") > 1
+
+
+def test_a_signal_after_the_last_exit_does_not_stop_the_notes(made):
+    """29 December 2026: signals after 3:20 PM ended every round of the notes from then on."""
+    a, _ = made
+    late = OPEN + 6 * 3600 + 8 * 60                # 3:23 PM
+    c = cases.build(a, [], OPEN + 7 * 3600)[0][0]
+    c.ts, c.until = late, late - 180
+    ch = cases.build(a, [], OPEN + 7 * 3600)
+    c.warn.clear()
+    cases.look(c, ch[1][c.market], ch[2][c.market], [])
+    assert "far" not in c.warn

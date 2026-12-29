@@ -215,7 +215,7 @@ def look(c: Case, ch: Chart, od: Orders, news: list[dict], br: Breadth | None = 
         c.warn["average"] = f"price was {'below' if s > 0 else 'above'} the day's average of {price(f['average'])}"
     if size["15m"] and c.stop < 0.8 * size["15m"]:
         c.warn["tight"] = f"the stop was {_num(c.stop, c.market)} away, a usual 15-minute candle is {_num(size['15m'], c.market)}"
-    hold = min(c.until - t, 24 * H) / 60
+    hold = max(min(c.until - t, 24 * H), 0) / 60                 # a signal after 3:20 PM has no time left
     go = ch.usual(t, hold) * p
     if go and c.target > go:
         c.warn["far"] = f"the target was {_num(c.target, c.market)} away, price usually moves {_num(go, c.market)} in {hold / 60:.1f} hours"
