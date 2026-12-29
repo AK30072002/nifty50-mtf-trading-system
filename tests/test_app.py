@@ -129,3 +129,22 @@ def test_replay_command_runs_from_the_recording_to_the_summary(tmp_path, capsys)
     cli.replay(Settings(data_dir=tmp_path), type("A", (), dict(day="2026-12-28"))())
     out = capsys.readouterr().out
     assert "price updates replayed" in out and "after charges" in out
+
+
+@pytest.mark.parametrize("strategy", ["momentum", "day_trend", "swing", "stock_block"])
+def test_the_next_day_starts_with_every_kind_of_closed_trade(tmp_path, strategy):
+    """29 December 2026: after the first closed momentum trade no new part of the test could start."""
+    from dataclasses import asdict
+
+    from n50.trade.desk import Trade
+
+    j = Journal(tmp_path / "journal.db")
+    ts = 1798522020.0
+    j.trade("paper", asdict(Trade(1, "NIFTY", strategy, "SHORT", "NIFTY 25600 PE", 1, 65, ts, ts + 7600, 25315.0, 25181.9, 25330.0, 25182.0, 299.65, 401.65,
+                           106.0, 6524.0, 4.9, "target", 4.9, 0.0, "2026-12-29", False, "33% of the last hour's ground was progress down; left the range")))
+    now = [ts + 72000]
+    e = Engine(Settings(), ModelOptions(), Journal(tmp_path / "journal.db"), day=date(2026, 12, 30), label="Paper", clock=lambda: now[0])
+    e.restore(now[0])
+    assert [t.net for t in e.desk.trades] == [6524.0]
+    if strategy == "momentum":
+        assert e.momentum.done == {(date(2026, 12, 29), "fast")}
