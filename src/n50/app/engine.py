@@ -199,7 +199,7 @@ class Engine:
             if t.strategy == "day_trend":
                 self.day_trend.traded = date.fromisoformat(t.day)
             if t.strategy == "momentum":
-                self.momentum.done.add((date.fromisoformat(t.day), "fast" if "left the range" in t.reasons else "moving"))
+                self.momentum.done.add((date.fromisoformat(t.day), "fast" if "left the range" in t.why else "moving"))
         for p in self.desk.open:
             if p.idea.strategy == "day_trend":
                 self.day_trend.traded = ist_date(p.entry_ts)

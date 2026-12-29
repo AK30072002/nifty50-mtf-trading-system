@@ -23,7 +23,7 @@ permissions:
   actions: write            # to start the afternoon part
 
 concurrency:
-  group: week-${{ inputs.check }}
+  group: week-${{ inputs.check || false }}          # the timer has no inputs; without "false" it would start a second copy beside the first
 
 env:
   TEST: week-1
