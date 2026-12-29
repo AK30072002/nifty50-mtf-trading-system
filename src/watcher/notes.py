@@ -10,6 +10,7 @@ import numpy as np
 
 from . import moves
 from .archive import Orders
+from .busy import BANDS, SPOT, band
 from .cases import END, WARN, Case, cause, reasons
 from .chart import Chart
 from .draw import picture
@@ -59,6 +60,11 @@ def facts(c: Case) -> str:
     out += "\nThe orders are an estimate from the rupees traded in rising and falling minutes, because the test does not save its order flow.\n"
     if f.get("stocks") is not None:
         out += f"\nOf the 50 stocks, {f['stocks']:.0%} by weight had gone up in the last 15 minutes.\n"
+    if f.get("vix"):
+        out += f"\nIndia VIX: {f['vix']:.2f}, so options expected NIFTY to move about {f['vix'] / 252 ** 0.5:.1f}% in a day, up or down.\n"
+    x = f.get("busy") or {}
+    if x.get("start"):
+        out += f"\nThe signal came at {price(x['start'][0])} to {price(x['start'][1])}, {'the busiest price' if x['start'][2] else 'a busy price'} of the day before. {SPOT[x['spot']]}.\n"
     lo, hi = f["range"]
     out += f"\nRange of the last 6 hours: {price(lo)} to {price(hi)}." + (f" Average price of the day: {price(f['average'])}." if f["average"] else "") + "\n"
     return out
@@ -195,6 +201,22 @@ def stand_out(done: list[Case], told: list[dict]) -> list[str]:
     return out
 
 
+def ideas(cs: list[Case]) -> list[str]:
+    """The two videos of 29 December, counted on every followed signal."""
+    done = [c for c in cs if c.end]
+    line = lambda n, v: [n, len(v), f"{np.mean([c.r > 0 for c in v]):.0%}", f"{np.mean([c.r for c in v]):+.2f}"]  # noqa: E731
+    a = [line(SPOT[k], v) for k in SPOT if (v := [c for c in done if (c.facts.get("busy") or {}).get("spot") == k])]
+    b = [line(n, v) for _, n in BANDS if (v := [c for c in done if c.facts.get("vix") and band(c.facts["vix"]) == n])]
+    if not a and not b:
+        return []
+    out = ["\n## Two ideas from the videos of 29 December", "", "All followed signals, after costs, in units of the stop. Only written down; the test does not use it.", ""]
+    if a:
+        out += ["**Prices where much was traded the day before.** The video expects price to turn there.", "", _table(["The signal", "Signals", "Won", "Average"], a, (1, 2, 3))]
+    if b:
+        out += ["", "**India VIX at the signal.** It says how far price may go, not which way.", "", _table(["India VIX", "Signals", "Won", "Average"], b, (1, 2, 3))]
+    return out
+
+
 def front(a: dict, cs: list[Case], told: list[dict], charts: dict[str, Chart], now: float, wrong: list[str]) -> str:
     own = [c for c in cs if c.account]
     done = [c for c in own if c.trade["exit_ts"]]
@@ -224,6 +246,7 @@ def front(a: dict, cs: list[Case], told: list[dict], charts: dict[str, Chart], n
         out += ["\n## Which warnings tell losers from winners", "", "All followed signals of all setups. Results after costs, in units of the stop. This table decides what is worth a rule after the weekly report. With so many warnings tested at once, one of them looks good by luck now and then, so only \"quite clear\" counts.", "",
                 _table(["Warning", "Signals with it", "Won", "Average", "Without it", "Won", "Average", "What it says"],
                        [[WARN[r["key"]], r["n"], f"{r['win']:.0%}", f"{r['mean']:+.2f}", r["n0"], f"{r['win0']:.0%}", f"{r['mean0']:+.2f}", _says(r)] for r in ws], (1, 2, 3, 4, 5, 6))]
+    out += ideas(cs)
     rows = []
     for s in SETUPS:
         v = [c for c in cs if c.setup == s and c.end]

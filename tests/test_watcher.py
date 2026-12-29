@@ -129,3 +129,37 @@ def test_news():
 def test_it_cannot_touch_the_test():
     code = "".join(p.read_text() for p in (Path(__file__).parents[1] / "src/watcher").glob("*.py"))
     assert not re.search(r"dispatches|subprocess|websocket|ACCESS_TOKEN|Bearer|os\.environ", code)
+
+
+def test_busy_prices_of_yesterday(made):
+    from watcher.busy import Busy, zones
+    h = np.r_[np.full(200, 25010.0), np.linspace(25010, 25200, 40), np.full(133, 25210.0), 25240.0, 25270.0]
+    z = zones(h, h - 8, np.ones(375))
+    assert len(z) == 2 and z[0].top and not z[1].top and z[0].low < 25006 < z[0].high and z[1].low < 25206 < z[1].high
+    a, at = made
+    before = [r for r in a["candles"][NIFTY] if r[0] < OPEN]
+    last = [r for r in before if r[0] >= before[-1][0] - 6 * 3600 - 900]
+    path = np.r_[np.full(200, 25006.0), np.linspace(25006, 25200, 40), np.full(133, 25206.0), 25236.0, 25266.0]
+    for r, c in zip(last, path):
+        r[1:5] = [c, c + 4, c - 4, c]
+    b = Busy(a["candles"], NIFTY)
+    x = b.look(at, 25212.0, 1, 30.0, 90.0)
+    assert x["spot"] == "with" and b.look(at, 25200.0, -1, 30.0, 90.0)["spot"] == "against"
+    assert b.look(at, 25100.0, -1, 60.0, 250.0)["ahead"][0] < 25006 and b.look(at, 25100.0, 1, 30.0, 90.0) == dict(spot="none", start=None, ahead=None)
+    assert Busy({k: [r for r in v if r[0] < at] for k, v in a["candles"].items()}, NIFTY).look(at, 25212.0, 1, 30.0, 90.0) == x      # today itself is not used
+
+
+def test_india_vix(made, tmp_path):
+    a, at = made
+    get = lambda url: json.dumps(dict(data=dict(candles=[["2026-12-29T10:43:00+05:30", 13, 13, 13, 13.5, 0, 0], ["2026-12-29T10:50:00+05:30", 13, 13, 13, 19, 0, 0]] if "intraday" in url else []))).encode()  # noqa: E731
+    assert archive.add_vix(a, OPEN + 7 * 3600, get) == [] and [r[1] for r in a["vix"]] == [13.5, 19.0]
+    cs, charts, orders = cases.build(a, [], OPEN + 7 * 3600)
+    assert next(c for c in cs if c.market == NIFTY).facts["vix"] == 13.5                       # not the later 19
+    notes.write(a, cs, charts, orders, tmp_path / "out", OPEN + 7 * 3600, [])
+    front = (tmp_path / "out/README.md").read_text()
+    assert "Two ideas from the videos" in front and "12 to 15" in front
+    assert "move about 0.9% in a day" in (tmp_path / "out/notes/2026-12-29-nifty.md").read_text()
+
+    def no(url):
+        raise OSError
+    assert archive.add_vix(a, OPEN + 8 * 3600, no) == ["India VIX: OSError"] and len(a["vix"]) == 2

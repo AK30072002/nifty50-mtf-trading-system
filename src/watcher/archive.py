@@ -21,7 +21,7 @@ BEFORE = 24                                 # days of candles before the test
 
 
 def empty() -> dict:
-    return dict(test="", began=0.0, seen=0.0, news=[], calendar=[], keys={}, events=[], candles={})
+    return dict(test="", began=0.0, seen=0.0, news=[], calendar=[], keys={}, events=[], candles={}, vix=[])
 
 
 def load(path: Path) -> dict:
@@ -78,6 +78,24 @@ def add_candles(a: dict, now: float, get=_get, wait: float = 0.12) -> list[str]:
             wrong.append(f"candles of {k}: {type(x).__name__}")
         a["candles"][k] = sorted(({r[0]: r for r in have} | got).values())
     return wrong
+
+
+def add_vix(a: dict, now: float, get=_get) -> list[str]:
+    """India VIX by the minute, from the same public pages."""
+    have, today, key = a.setdefault("vix", []), ist_date(now), quote("NSE_INDEX|India VIX", safe="")
+    since = ist_date(have[-1][0]) if have else ist_date(a["began"]) - timedelta(days=12)
+    got = {}
+    try:
+        for url in ([f"{API}/{key}/minutes/1/{today - timedelta(days=1)}/{since}"] if since < today else []) + [f"{API}/intraday/{key}/minutes/1"]:
+            for r in (json.loads(get(url)).get("data") or {}).get("candles") or []:
+                s = int(datetime.fromisoformat(r[0]).timestamp())
+                if in_session(s) and s + 60 <= now and r[4]:
+                    got[s] = [s, float(r[4])]
+    except (OSError, ValueError, KeyError) as x:
+        return [f"India VIX: {type(x).__name__}"]
+    finally:
+        a["vix"] = sorted(({r[0]: r for r in have} | got).values())
+    return []
 
 
 class Orders:

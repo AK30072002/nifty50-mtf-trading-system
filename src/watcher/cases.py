@@ -9,6 +9,7 @@ from n50.research.scoreboard import typical_cost
 from n50.signals.steps import REASONS
 
 from .archive import Breadth, Orders
+from .busy import Busy, vix_at
 from .chart import Chart, pattern, shape
 from .names import BASE, HOLD, NIFTY, STEPS, close_of, far, price
 
@@ -22,6 +23,7 @@ WARN = {
     "average": "On the wrong side of the day's average price", "tight": "Stop closer than a normal 15-minute candle", "far": "Target further than price normally goes in that time",
     "way": "A turning point of the 4-hour chart in the way", "weak": "Only reason: the last candle's low or high was taken out", "sideways": "The system itself saw no trend",
     "quiet": "Quiet market", "again": "The same side had just lost", "costs": "Costs were a quarter of the stop or more", "news": "A headline in the hour before pointed the other way", "event": "A planned number or speech within an hour",
+    "shelf": "A price where much was traded yesterday just ahead",            # this one from 29 December, also before the first trade
 }
 END = {
     "right": "Right: target reached", "gain": "Closed with a gain before the target", "wrong": "Wrong direction", "shaken": "Right direction, but stopped out first",
@@ -101,9 +103,9 @@ def reasons(why: str, side: int) -> list[str]:
 
 
 FIRST = {     # which warning explains an ending best, the strongest first
-    "wrong": "move4h candle move1h stocks orders weak sideways late event way place average again quiet tight far news", "wait": "move4h candle move1h stocks orders weak sideways late event way place average again quiet tight far news",
-    "shaken": "tight event late place quiet move1h candle stocks orders weak news", "turned": "way far event move4h late place orders candle sideways weak quiet tight news",
-    "nothing": "quiet far sideways weak way", "costs": "costs far quiet way sideways", "early": "move4h sideways move1h stocks orders candle weak late way",
+    "wrong": "move4h candle move1h stocks orders weak sideways late event way place average again quiet tight shelf far news", "wait": "move4h candle move1h stocks orders weak sideways late event way place average again quiet tight shelf far news",
+    "shaken": "tight event late place quiet move1h candle stocks orders weak news", "turned": "way shelf far event move4h late place orders candle sideways weak quiet tight news",
+    "nothing": "quiet far sideways weak way shelf", "costs": "costs far quiet way sideways", "early": "move4h sideways move1h stocks orders candle weak late way",
 }
 
 
@@ -172,7 +174,7 @@ def collect(a: dict, charts: dict[str, Chart], now: float) -> list[Case]:
 _num = far
 
 
-def look(c: Case, ch: Chart, od: Orders, news: list[dict], br: Breadth | None = None) -> None:
+def look(c: Case, ch: Chart, od: Orders, news: list[dict], br: Breadth | None = None, busy: Busy | None = None, vix: list | None = None) -> None:
     """What could be seen at the second of the signal. Nothing later is used here."""
     s, t, p, f = c.side, c.ts, c.price, c.facts
     way, other = ("up", "fallen") if s > 0 else ("down", "risen")
@@ -221,6 +223,10 @@ def look(c: Case, ch: Chart, od: Orders, news: list[dict], br: Breadth | None = 
     if way_:
         d, x, n = way_[0]
         c.warn["way"] = f"a {n} at {price(x)}, only {_num(d, c.market)} ahead"
+    f["vix"], f["busy"] = vix_at(vix or [], t), busy.look(t, p, s, c.stop, c.target) if busy else {}
+    x = f["busy"].get("ahead")
+    if x:
+        c.warn["shelf"] = f"{price(x[0])} to {price(x[1])}, {_num(s * ((x[0] if s > 0 else x[1]) - p), c.market)} ahead"
     if c.setup in STEPS:
         why = [r for r in REASONS if r in c.why]
         if c.why and why == ["sweep of the last"]:
@@ -297,9 +303,10 @@ def judge(c: Case, ch: Chart, now: float) -> None:
 def build(a: dict, news: list[dict], now: float) -> tuple[list[Case], dict[str, Chart], dict[str, Orders]]:
     charts = {k: Chart(v) for k, v in a["candles"].items() if v}
     orders, br = {k: Orders(a["candles"], k) for k in {NIFTY} | {e["symbol"] for e in a["events"] if e.get("symbol")}}, Breadth(a["candles"])
+    busy = {k: Busy(a["candles"], k) for k in orders}
     cs = collect(a, charts, now)
     for c in cs:
-        look(c, charts[c.market], orders[c.market], news, br)
+        look(c, charts[c.market], orders[c.market], news, br, busy[c.market], a.get("vix"))
         judge(c, charts[c.market], now)
     for i, c in enumerate(cs):                                    # known at that second: which trades of this side had already lost today
         for q in reversed(cs[:i]):

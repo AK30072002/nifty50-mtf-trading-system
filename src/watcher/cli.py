@@ -25,7 +25,7 @@ def main() -> None:
         print("The journal is still empty.")
         return
     if not x.offline:
-        wrong = archive.add_candles(a, now) + news.add(a, now)
+        wrong = archive.add_candles(a, now) + archive.add_vix(a, now) + news.add(a, now)
     cs, charts, orders = cases.build(a, news.everything(a), now)
     notes.write(a, cs, charts, orders, x.out, now, wrong)
     archive.save(a, at)
