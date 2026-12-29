@@ -98,3 +98,17 @@ def test_news_feed_cannot_use_xml_tricks():
     bad = b'<!DOCTYPE x [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;">]><rss><item><title>&b;</title></item></rss>'
     with pytest.raises(Exception):
         NewsEngine(M).parse(bad, "x")
+
+
+def test_a_broken_news_page_never_stops_the_trading():
+    """29 December 2026, 9:19 AM: the exchange sent a page that was cut off, and the whole test stood still."""
+    from types import SimpleNamespace
+
+    from n50.app.feeds import Feeds
+
+    f = Feeds.__new__(Feeds)
+    f.e = SimpleNamespace(news=NewsEngine([]), status={"NSE announcements": "ok"})
+    f._read("NSE announcements", b"<rss><channel><item><title>Reliance In")
+    assert f.e.status["NSE announcements"] == "failing: ParseError"
+    f._read("NSE announcements", b"<rss><channel><item><title>RBI keeps the repo rate</title></item></channel></rss>")
+    assert len(f.e.news.items) == 1
