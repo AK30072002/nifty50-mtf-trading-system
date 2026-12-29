@@ -1,0 +1,13 @@
+name: Data check for the league
+on: {push: {branches: [league-probe]}}
+permissions: {contents: read}
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m venv .venv && .venv/bin/pip install -q . && .venv/bin/python look.py && .venv/bin/league --minutes 3 --out /tmp/x && head -75 /tmp/x/README.md
+        env:
+          PYTHONUNBUFFERED: "1"
+          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN || secrets.UPSTOX_ANALYTICS_TOKEN }}
