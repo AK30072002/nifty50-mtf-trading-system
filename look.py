@@ -1,21 +1,36 @@
-"""Prices only: is the data flow quick enough for all stocks with options, all strategies and all combinations? Prints no secrets."""
-import time, collections
-from concurrent.futures import ThreadPoolExecutor
-import league.engine as E
-from league.data import India, token
-i=India(token()); t=time.time(); ms=i.load(t); print(len(ms),"markets",round(time.time()-t,1),"s")
-t=time.time(); e=E.Engine(time.time); bad=[]
-def one(k):
-    try: return k,i.history(k,time.time())
-    except Exception as x: return k,x
-with ThreadPoolExecutor(8) as p:
-    for k,h in p.map(one,ms):
-        if isinstance(h,Exception) or not h: bad.append((k,str(h)[:60]))
-        else: e.add(i,k,ms[k]["group"],ms[k]["name"],h)
-print("history",len(e.markets),"in",round(time.time()-t),"s; bad",bad[:10])
-E.may_enter=lambda g,n:True; E.is_open=lambda g,n:True; E.close_all=lambda g,n:n+7200
-for n in range(8):
-    t=time.time(); got=i.poll(t,list(e.markets)); a=time.time(); e.step(time.time(),got); print("poll",round(a-t,2),"step",round(time.time()-a,2),"signals",len(e.following),"own trades",len(e.own),"open",sum(len(x.open) for x in e.accounts.values()),"accounts",len(e.combos.purses),"requests",len(i.live.calls),dict(e.errors),e.last_error); time.sleep(4)
-print(collections.Counter(f.rule for f in e.following).most_common(15)); print(e.said); print("mates",collections.Counter(len(f.mates) for f in e.following))
-import json,lzma,resource
-t=time.time(); b=json.dumps(e.pack(),default=lambda o:o.item()).encode(); z=lzma.compress(b,preset=1); print("state",len(b)//1000,"KB",len(z)//1000,"KB in",round(time.time()-t,1),"s; memory",resource.getrusage(resource.RUSAGE_SELF).ru_maxrss//1000,"MB")
+"""Old one-minute candles of the four commodities, Bitcoin and Ethereum, to check which strategies suit which market. Public prices, no token."""
+import csv, gzip, json, sys, time
+from datetime import datetime, timedelta
+from pathlib import Path
+from league.data import India, Crypto, GOODS, LISTS, UPSTOX, fetch, number
+from league.clock import IST
+from urllib.parse import quote
+out = Path("hist"); out.mkdir()
+def write(name, rows):
+    with gzip.open(out / f"{name}.csv.gz", "wt") as f:
+        w = csv.writer(f)
+        for r in rows: w.writerow(r)
+    print(name, len(rows), rows and datetime.fromtimestamp(rows[0][0], IST), rows and datetime.fromtimestamp(rows[-1][0], IST), flush=True)
+rows = [r for r in json.loads(gzip.decompress(fetch(LISTS.format("MCX"), None, 4, 60))) if r.get("instrument_type") == "FUT" and r["underlying_symbol"] in (*GOODS, "GOLD", "SILVER")]
+today = datetime.now(IST).date()
+for u in (*GOODS, "GOLD", "SILVER"):
+    for i, r in enumerate(sorted((r for r in rows if r["underlying_symbol"] == u), key=lambda r: r["expiry"])[:3]):
+        got = {}
+        for a in range(0, 150, 25):
+            try:
+                x = json.loads(fetch(f"{UPSTOX}/v3/historical-candle/{quote(r['instrument_key'], safe='')}/minutes/1/{today - timedelta(days=a + 1)}/{today - timedelta(days=a + 25)}"))
+                got |= {int(datetime.fromisoformat(c[0]).timestamp()): c for c in (x.get("data") or {}).get("candles") or []}
+            except Exception as e: print(u, i, a, type(e).__name__, e)
+            time.sleep(.3)
+        write(f"{u}_{i}", [[t, *got[t][1:7]] for t in sorted(got)])
+c = Crypto()
+for a, b in (("2024-10-20", "2024-12-20"), ("2025-07-20", "2025-09-20"), ("2026-04-01", "2026-06-01"), ("2026-10-25", "2026-12-28")):
+    for k in ("BTC", "ETH"):
+        t, end, got = int(datetime.fromisoformat(a).timestamp()) * 1000, int(datetime.fromisoformat(b).timestamp()) * 1000, []
+        while t < end:
+            r = c._klines(k, f"&limit=1000&startTime={t}")
+            if not r: break
+            got += [[int(x.t), x.o, x.h, x.l, x.c, x.v, x.buy] for x in r if x.t * 1000 < end]
+            t = int(r[-1].t * 1000) + 60_000
+            time.sleep(.05)
+        write(f"{k}_{a}", got)
