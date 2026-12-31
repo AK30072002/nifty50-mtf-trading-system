@@ -15,10 +15,12 @@ kind, A, B = sys.argv[1], sys.argv[2], sys.argv[3]
 pool = "crypto" if kind == "crypto" else "commodity"
 L = json.load(open("lists.json"))[A]
 NEW21 = frozenset(k for k, r in RULES.items() if r.look.__module__ == "league.patterns")
+Q = json.load(open("lists.json"))
+b, c = frozenset(Q["b " + A]), frozenset(Q["c " + A])
 if pool == "crypto":
-    VAR = {"now": Taste((0, 2), .10, frozenset(L[:20])), "with new": Taste((0, 2), .10, frozenset(L[:20]) | NEW21), "only new": Taste((0, 2), .10, NEW21)}
+    VAR = {"now": Taste((0, 2), .10, frozenset(L[:20])), "best of 100": Taste((0, 2), .10, b), "now and new": Taste((0, 2), .10, c), "all 100": Taste((0, 2), .10)}
 else:
-    VAR = {"now": Taste((0, 2), .10, frozenset(L[:-15]), True), "with new": Taste((0, 2), .10, frozenset(L[:-15]) | NEW21, True), "only new": Taste((0, 2), .10, NEW21, True)}
+    VAR = {"now": Taste((0, 2), .10, frozenset(L[:-15]), True), "best of 100": Taste((0, 2), .10, b, True), "now and new": Taste((0, 2), .10, c, True), "all 100": Taste((0, 2), .10, None, True)}
 OWN.clear(); TASTE.clear()
 for k, v in VAR.items(): OWN[f"model {k}"] = pool; TASTE[f"model {k}"] = v
 engine.MODELS = (MODEL, *OWN)
