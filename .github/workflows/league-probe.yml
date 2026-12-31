@@ -1,13 +1,17 @@
 name: Data check for the league
 on: {push: {branches: [league-probe]}}
-permissions: {contents: read}
+permissions: {contents: read, actions: read}
 jobs:
   look:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        what: ["crypto 2024-10-20 2024-12-20", "crypto 2025-07-20 2025-09-20", "crypto 2026-04-01 2026-06-01", "crypto 2026-10-25 2026-12-28", "mcx 2026-09-10 2026-10-21", "mcx 2026-10-10 2026-11-21", "mcx 2026-11-10 2026-12-29"]
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -m venv .venv && .venv/bin/pip install -q . && .venv/bin/python look.py
-        env: {PYTHONUNBUFFERED: "1"}
-      - uses: actions/upload-artifact@v4
-        with: {name: hist, path: hist, retention-days: 3}
+      - uses: actions/download-artifact@v4
+        with: {name: hist, path: hist, run-id: 52884802113, github-token: "${{ github.token }}"}
+      - run: python3 -m venv .venv && .venv/bin/pip install -q . && .venv/bin/python lab.py ${{ matrix.what }}
+        env: {PYTHONUNBUFFERED: "1", OPENBLAS_NUM_THREADS: "2"}
