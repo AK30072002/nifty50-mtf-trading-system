@@ -1,0 +1,10 @@
+name: Depth of the crypto options
+on: {push: {branches: [league-probe], paths: [depth.py]}}
+permissions: {contents: read}
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m venv .venv && .venv/bin/pip install -q . && .venv/bin/python depth.py

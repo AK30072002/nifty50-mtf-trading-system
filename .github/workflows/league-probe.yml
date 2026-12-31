@@ -1,5 +1,5 @@
 name: Data check for the league
-on: {push: {branches: [league-probe]}}
+on: {push: {branches: [league-probe], paths: [lab.py]}}
 permissions: {contents: read, actions: read}
 jobs:
   look:
