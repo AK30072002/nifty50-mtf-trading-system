@@ -189,7 +189,7 @@ def _model_line(e: Engine, who: str) -> str:
             else f"It has seen {brain.days} of the {DAYS} market days that it needs. Until then it follows only what at least {WORDS[like.mates + 1]} strategies say within 15 minutes, with half the risk.")
     return (f"**{rs(a.value, False)}** of {rs(CAPITAL, False)} ({rs(a.value - CAPITAL)}), {a.trades} closed trades, {a.won} won, {len(a.open)} open. It learns only from {KIND[pool].replace('Comm', 'comm').replace('Cryp', 'cryp')}. {know} "
             f"It takes only signals of {' and '.join(CANDLE[s] for s in like.candles)} candles{' that go with the trend of the last hours' if like.trend else ''}, and none whose costs eat more than {like.dear:.0%} of the stop."
-            + (f" It follows only these {len(like.ideas)} ideas, which did best in this market on old prices: {', '.join(sorted(title(k) for k in like.ideas))}." if like.ideas else ""))
+            + (f" It follows only these {len(like.ideas)} ideas, chosen for this market on old prices: {', '.join(sorted(title(k) for k in like.ideas))}." if like.ideas else ""))
 
 
 def _holding(a) -> list[str]:
@@ -242,10 +242,10 @@ def front(e: Engine, now: float, state: dict[str, str], last_day: str, running: 
     m, x, held = e.accounts[MODEL, "all"], _sums(e), sum(len(a.open) for a in e.accounts.values())
     coin = next((r for r in x if r["control"]), None)
     real = [r for r in x if not r["control"]]
-    out = ["# Option strategy league: one month on live prices with paper money", "",
+    out = ["# Option strategy league: six months on live prices with paper money", "",
            f"Written {ist(now):%d %b %Y %H:%M}, India time. Began {ist(e.began):%d %b %H:%M}, runs until {last_day}. **Paper money only. Options are only bought, never sold short.**", ""]
     if not running:
-        out += ["**The month is over.**", ""]
+        out += ["**The test is over.**", ""]
     per, rows = e.so_far(), []
     for who, pool in OWN.items():
         a, y = e.accounts[who, "all"], {k: v for k, v in _pool_rows(per, pool).items() if k in KEYS}
@@ -259,7 +259,7 @@ def front(e: Engine, now: float, state: dict[str, str], last_day: str, running: 
             f"- {sum(r['total'] > 0 for r in real)} of {len(real)} ideas are ahead over all markets. Together they closed {sum(r['trades'] for r in real)} trades, {held} positions are open now. In all forms they make {len(variants.ALL):,} strategies.",
             f"- Yardstick: the coin flip made {rs(coin['total'])} in {coin['trades']} trades. A strategy that is not clearly better than this has shown nothing." if coin else None,
             f"- Nobody but the first model buys when the costs eat more than {DEAR:.0%} of the stop. All changes and their reasons: [CHANGES.md](../../blob/main/docs/CHANGES.md).",
-            "- Income tax on profits is not deducted. It comes into the report at the end of the month.",
+            "- Income tax on profits is not deducted. It comes into the monthly reports.",
             "- Data: " + "; ".join(f"{k}: {v}" for k, v in state.items()) + ".", ""]
     out += _differ(e)
     out += ["## All ideas over the three markets", "", "With usual candles and their own target. Each has ₹50,000 for each kind of market. All results after costs, closed trades.", "",
@@ -272,7 +272,7 @@ def front(e: Engine, now: float, state: dict[str, str], last_day: str, running: 
             f"Those of four, five and six are counted from the list of signals every hour, if they have traded at least {LEAST} times" + ("." if e.combos.full else "; there are so many that only the most frequent ones of each size are counted."), "",
             "The best ones of each market stand on its page. All of them, once a day: [strategies.csv](strategies.csv) and [combinations.csv](combinations.csv). Every signal with its three results: folder [signals](signals).", "", *_named(e)]
     if e.history:
-        out += ["## Day by day", "", "Result of all ideas, and in brackets of the market's own model.", "", table(["Day", *(KIND[p] for p in POOLS), "First model"], [[h["day"], *(f"{rs(sum(h['markets'][p]['money'].values()))} ({rs(h['markets'][p]['model'])})" if h.get("markets") else "–" for p in POOLS), f"{rs(h['model'])} ({h['model_trades']} trades)"] for h in reversed(e.history)]), "",
+        out += ["## Day by day", "", "Result of all ideas, and in brackets of the market's own model.", "", table(["Day", *(KIND[p] for p in POOLS), "First model"], [[h["day"], *(f"{rs(sum(v for k, v in h['markets'][p]['money'].items() if k in KEYS))} ({rs(h['markets'][p]['model'])})" if h.get("markets") else "–" for p in POOLS), f"{rs(h['model'])} ({h['model_trades']} trades)"] for h in reversed(e.history)]), "",
                 "One page for each day: folder [days](days).", ""]
     mine = [t for t in e.trades if t.who == MODEL]
     if mine or m.open:
@@ -281,7 +281,7 @@ def front(e: Engine, now: float, state: dict[str, str], last_day: str, running: 
         out += ["Why signals were not bought today: " + ", ".join(f"{k} ({n})" for k, n in e.said.most_common(6)) + ".", ""]
     if e.errors:
         out += [f"Faults: {sum(e.errors.values())}, the last one: {e.last_error}", ""]
-    return "\n".join([*(l for l in out if l is not None), "---", "The rules of every strategy and where the ideas come from: [docs](../../tree/main/docs). One month cannot prove a strategy: with so many of them, the best one is partly the luckiest one. This is not financial advice.", ""])
+    return "\n".join([*(l for l in out if l is not None), "---", "The rules of every strategy and where the ideas come from: [docs](../../tree/main/docs). Even six months cannot prove a strategy: with so many of them, the best one is partly the luckiest one. This is not financial advice.", ""])
 
 
 def _day(h: dict) -> list:
@@ -295,7 +295,7 @@ def day_page(e: Engine, line: dict) -> str:
     out = [f"# {line['day']}", "", f"{line['signals']} signals finished, {line['trades']} trades of the strategies closed. The first model closed {line['model_trades']} ({rs(line['model'])}, account {rs(line['value'], False)}).", ""]
     for who, pool in OWN.items():
         h = line["markets"][pool]
-        out += [f"# {KIND[pool]}", "", f"{h['signals']} signals finished, {h['trades']} trades of the ideas closed: {rs(sum(h['money'].values()))}. The model of this market closed {h['model_trades']} ({rs(h['model'])}, account {rs(h['value'], False)}).", ""]
+        out += [f"# {KIND[pool]}", "", f"{h['signals']} signals finished, {h['trades']} trades of the ideas closed: {rs(sum(v for k, v in h['money'].items() if k in KEYS))}. The model of this market closed {h['model_trades']} ({rs(h['model'])}, account {rs(h['value'], False)}).", ""]
         count = Counter(t.who for t in e.trades if POOL[t.group] == pool)
         f: dict[str, list[float]] = {}
         say: dict[str, list[float]] = {}

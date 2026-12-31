@@ -14,10 +14,11 @@ from league.strategies import RULES
 kind, A, B = sys.argv[1], sys.argv[2], sys.argv[3]
 pool = "crypto" if kind == "crypto" else "commodity"
 L = json.load(open("lists.json"))[A]
+NEW21 = frozenset(k for k, r in RULES.items() if r.look.__module__ == "league.patterns")
 if pool == "crypto":
-    VAR = {"list": Taste((0, 2), .10, frozenset(L[:20])), "list 20%": Taste((0, 2), .20, frozenset(L[:20])), "cheap": Taste((0, 2), .10), "list long": Taste((2,), .10, frozenset(L[:20])), "list trend": Taste((0, 2), .10, frozenset(L[:20]), True)}
+    VAR = {"now": Taste((0, 2), .10, frozenset(L[:20])), "with new": Taste((0, 2), .10, frozenset(L[:20]) | NEW21), "only new": Taste((0, 2), .10, NEW21)}
 else:
-    VAR = {"cheap": Taste((0, 2), .10), "cheap trend": Taste((0, 2), .10, None, True), "cheap trend 3": Taste((0, 2), .10, None, True, 3), "cheap long": Taste((2,), .10), "cheap trend drop": Taste((0, 2), .10, frozenset(L[:-15]), True)}
+    VAR = {"now": Taste((0, 2), .10, frozenset(L[:-15]), True), "with new": Taste((0, 2), .10, frozenset(L[:-15]) | NEW21, True), "only new": Taste((0, 2), .10, NEW21, True)}
 OWN.clear(); TASTE.clear()
 for k, v in VAR.items(): OWN[f"model {k}"] = pool; TASTE[f"model {k}"] = v
 engine.MODELS = (MODEL, *OWN)
@@ -51,7 +52,7 @@ class Sim:
         for c in cs:
             k = c.key.split("|")[0]; v, s, lot, gap, rs = SET[k]
             p = price(self.price[k], c.strike, (c.expiry - self.now) / (365 * 86400), v, c.call); h = max(1e-3, p * gap / 2)
-            out[c.key] = Quote(self.now, [(max(1e-3, p - h), 500.0)] if p > 1e-2 else [], [(p + h, 500.0)], p, 1000.0)
+            out[c.key] = Quote(self.now, [(max(1e-3, p - h), 5000.0)] if p > 1e-2 else [], [(p + h, 5000.0)], p, 1000.0)
         return out
 sim, bars = Sim(), {k: load(k) for k in keys}
 print("bars", {k: len(v) for k, v in bars.items()}, flush=True)

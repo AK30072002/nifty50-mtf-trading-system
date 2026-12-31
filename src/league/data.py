@@ -317,6 +317,19 @@ class Crypto:
         for k in sorted({c.key.split("-")[1] for c in cs}):
             got = {c.key: q for c, q in self.chain(k, 0, now, 4)}
             out |= {c.key: got[c.key] for c in cs if c.key in got}
+
+        def deep(key: str) -> tuple[str, Quote | None]:
+            """The list above names only the best buyer and seller, often with one single lot. Here are those who wait behind them too."""
+            try:
+                r = json.loads(self._get(f"{DELTA}/v2/l2orderbook/{key}?depth=20")).get("result") or {}
+            except (ConnectionError, ValueError, KeyError, Refused):
+                return key, None
+            rows = lambda s: [(number(x["price"]), number(x["size"])) for x in r.get(s) or [] if number(x["price"]) and number(x["size"])]  # noqa: E731
+            return key, Quote(time.time(), sorted(rows("buy"), reverse=True), sorted(rows("sell")), out[key].last, out[key].oi)
+        with ThreadPoolExecutor(8) as pool:                                # only where the gap leaves a chance to trade at all
+            for key, q in pool.map(deep, [k for k, q in out.items() if q.bid and q.ask and q.ask - q.bid <= 0.25 * q.mid]):
+                if q is not None and q.bids and q.asks:
+                    out[key] = q
         return out
 
 
@@ -326,7 +339,7 @@ def token() -> str:
 
 def nearest(rows: list[tuple[Contract, Quote]], spot: float) -> tuple[float, ...] | None:
     """The strike above price with the most open calls and the one below with the most open puts, and both amounts.
-    Then the open puts at the price and three strikes above, the open calls at the price and three strikes below, and when these options end."""
+    Then the open puts at the price and three strikes above, the open calls at the price and three strikes below, when these options end, and the strike at which all of them together would pay the least (max pain)."""
     end = min((c.expiry for c, _ in rows), default=None)
     calls = [(q.oi, c.strike) for c, q in rows if c.expiry == end and c.call and spot * 0.999 <= c.strike <= spot * 1.05 and q.oi]
     puts = [(q.oi, c.strike) for c, q in rows if c.expiry == end and not c.call and spot * 0.95 <= c.strike <= spot * 1.001 and q.oi]
@@ -336,7 +349,9 @@ def nearest(rows: list[tuple[Contract, Quote]], spot: float) -> tuple[float, ...
     ks = sorted({c.strike for c, _ in rows if c.expiry == end})
     i = min(range(len(ks)), key=lambda j: abs(ks[j] - spot))
     up, down = set(ks[i:i + 4]), set(ks[max(0, i - 3):i + 1])
+    mine = [(c.strike, c.call, q.oi) for c, q in rows if c.expiry == end and q.oi]
+    pain = min(ks, key=lambda k: sum(oi * max(0.0, (k - s) if call else (s - k)) for s, call, oi in mine))
     return (a[1], b[1], a[0], b[0], sum(q.oi for c, q in rows if c.expiry == end and not c.call and c.strike in up),
-            sum(q.oi for c, q in rows if c.expiry == end and c.call and c.strike in down), end)
+            sum(q.oi for c, q in rows if c.expiry == end and c.call and c.strike in down), end, pain)
 
 

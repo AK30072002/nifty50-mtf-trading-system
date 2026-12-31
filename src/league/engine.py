@@ -26,6 +26,9 @@ AGAIN = 7 * 3600.0                # and in markets that are open all day long a 
 PACE = (1.0, 0.6, 2.0)            # how much longer or shorter a trade may last with short and long candles
 COSTS = {"index": 0.0003, "stock": 0.0014, "mcx": 0.0010, "crypto": 0.0008}
 
+# markets that usually move together
+MATE = {"NIFTY": "BANKNIFTY", "BANKNIFTY": "NIFTY", "FINNIFTY": "BANKNIFTY", "MIDCPNIFTY": "NIFTY", "SENSEX": "BANKNIFTY", "GOLDM": "SILVERM", "SILVERM": "GOLDM", "BTC": "ETH", "ETH": "BTC"}
+
 
 @dataclass(frozen=True, slots=True)
 class Taste:
@@ -37,7 +40,18 @@ class Taste:
     mates: int = 1                       # so many other ideas must agree while the model is still learning
 
 
-TASTE = {"model india": Taste(), "model commodity": Taste(), "model crypto": Taste()}
+# Chosen on old prices, for each kind of market on its own (docs/CHANGES.md). Crypto: the twenty ideas that did best there in four periods from 2024 to 2026.
+CRYPTO = frozenset("""
+    asia_sweep camarilla double_bottom ema_pullback first_candle first_gap four_agree heikin ichimoku macd_200 nine_ema_pivot nr7 order_block psar rel_strength
+    round_number session_open squeeze supertrend vwap_reclaim""".split())
+# Added on 31 December from the owner's reels, not yet checked on old prices: line_volume (crypto and commodities), wall_turn (crypto). The model of NIFTY and stocks follows all ideas anyway.
+NEW = {"line_volume", "wall_turn"}
+# Commodities: the ideas that spoke often enough from September to December 2026, without the fifteen that did worst.
+METALS_AND_ENERGY = frozenset("""
+    asia_sweep bb_reversal bos_return camarilla choch cpr daily_half donchian double_bottom ema_pullback ema_rest engulfing fib first_candle first_gap flag four_agree
+    golden_cross heikin ichimoku inside_bar keltner macd_200 move_poc nine_ema_pivot nr7 oi_buildup orb15 orb_retest order_block outside_bar pdh_pdl pin_bar pivot_vwap
+    psar rsi2 squeeze star stoch straight_line supertrend_touch sweep_shift three_candles vwap_pullback""".split())
+TASTE = {"model india": Taste(), "model commodity": Taste((0, 2), 0.10, METALS_AND_ENERGY | {"line_volume"}, True), "model crypto": Taste((0, 2), 0.10, CRYPTO | NEW)}
 
 
 @dataclass(slots=True)
@@ -107,7 +121,8 @@ class Engine:
 
     def around(self, m: Market) -> Around:
         lead = self.markets.get("NIFTY" if m.group == "stock" else "BTC") if m.group in ("stock", "crypto") else None
-        return Around(lead if lead is not None and lead.day is not None else None, self.breadth)
+        mate = self.markets.get(MATE.get(m.key, ""))
+        return Around(lead if lead is not None and lead.day is not None else None, mate if mate is not None and mate.day is not None else None, self.breadth)
 
     def update(self, now: float, got: dict[str, dict]) -> None:
         for k, d in got.items():

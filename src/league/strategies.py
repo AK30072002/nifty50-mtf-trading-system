@@ -1,7 +1,7 @@
 """The strategies. Each one is a fixed rule: the same prices always give the same answer. No chance, no AI, no hidden settings.
 
 A strategy looks at one market and answers with a side, a stop, a target and how long it may take, or with nothing. It never sees the results
-of the others. The ideas come from public places (docs/SOURCES.md); the exact rules are our own reading of them and stay as they are all month."""
+of the others. The ideas come from public places (docs/SOURCES.md); the exact rules are our own reading of them and stay as they are for the whole test."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -28,6 +28,7 @@ class Signal:
 class Around:
     """What a strategy may know about other markets."""
     lead: Market | None = None          # NIFTY for Indian stocks, Bitcoin for Ethereum
+    mate: Market | None = None          # the market that usually moves with this one: NIFTY and Bank NIFTY, gold and silver, Bitcoin and Ethereum
     breadth: float = 0.0                # +1 all stocks above their average price of the day, -1 all below
 
 
@@ -1086,6 +1087,58 @@ def bos_return(m, a):
             return None
 
 
+@rule("line_volume", "Line touched often: where is the volume?", "A price is touched at least three times. If most of the volume has moved up to just below it, follow the break. If the volume stayed far away, the break is fake: go back to where the volume is", "ig_line_volume", a_day=2)
+def line_volume(m, a):
+    b = m.f5.tail(43)
+    if len(b) < 43:
+        return None
+    for side in (1, -1):
+        v, w = [side * (x.h if side > 0 else x.l) for x in b[:-3]], [side * (x.l if side > 0 else x.h) for x in b[:-3]]
+        level, touches = max(v), []
+        for i, x in enumerate(v):                              # separate touches: price went away by a candle's size in between
+            if x >= level - 0.35 * m.atr and (not touches or (i - touches[-1] >= 3 and level - min(w[touches[-1]:i + 1]) >= m.atr)):
+                touches.append(i)
+        if len(touches) < 3:
+            continue
+        part = b[touches[0]:]
+        far = min(side * (x.l if side > 0 else x.h) for x in part)
+        size = level - far
+        if size < 2 * m.atr:
+            continue
+        bins = [0.0] * 12                                      # volume by price, 0 is the far end and 11 is right at the line
+        for x in part:
+            i, j = sorted((int((side * x.l - far) / size * 11.99), int((side * x.h - far) / size * 11.99)))
+            i, j = max(0, min(i, 11)), max(0, min(j, 11))
+            for n in range(i, j + 1):
+                bins[n] += x.v / (j - i + 1)
+        if not sum(bins):
+            continue
+        near, busiest = sum(bins[8:]) / sum(bins), max(range(12), key=lambda n: bins[n])
+        if near >= 0.4 and busiest >= 8 and broke(m, side * level, side):
+            return signal(m, side, 1.5 * m.atr, 2, 180, f"broke a line touched {len(touches)} times, {near:.0%} of the volume was right in front of it")
+        beyond = max(side * (x.h if side > 0 else x.l) for x in (*b[-3:], m.f5.live or b[-1])) - level
+        if near <= 0.3 and busiest <= 5 and 0.05 * m.atr < beyond <= 1.5 * m.atr and side * m.price < level and turned(m, -side):
+            s = signal(m, -side, level + beyond - side * m.price + 0.1 * m.atr, 2, 180, f"fake break of a line touched {len(touches)} times, only {near:.0%} of the volume was in front of it")
+            if s:
+                s.target = max(min(side * m.price - far - (busiest + 0.5) / 12 * size, 3 * s.stop), 1.5 * s.stop)
+                return s
+
+
+@rule("wall_turn", "Turn at the option wall", "The strike with the most open calls is a ceiling, the one with the most open puts a floor: price touches it, sellers of options do not leave, and price turns", "ig_wall", ("index", "crypto"), a_day=2)
+def wall_turn(m, a):
+    if m.walls is None:
+        return None
+    call, put, dc, dp = m.walls
+    q = m.f5.bars[-1]
+    for side, level, change, other in ((-1, call, dc, put), (1, put, dp, call)):
+        gap = side * ((q.l if side > 0 else q.h) - level)
+        if change >= 0 and -0.3 * m.atr <= gap <= 0.5 * m.atr and side * (q.c - level) > 0 and turned(m, side):
+            s = signal(m, side, side * (m.price - level) + 0.8 * m.atr, 2, 180, f"turned at {level:g}, the strike with the most open {'puts' if side > 0 else 'calls'}")
+            if s:
+                s.target = max(min(side * (other - m.price), 3 * s.stop), 1.5 * s.stop)
+                return s
+
+
 # -- the yardstick --------------------------------------------------------------------------------------------------------------------
 @rule("coin", "Coin flip (yardstick, not an idea)", "Buys at fixed times on a side fixed by the calendar. A real idea has to beat it", "own", rest=60, a_day=3, control=True, speeds=1)
 def coin(m, a):
@@ -1096,3 +1149,4 @@ def coin(m, a):
     return signal(m, 1 if h // 1024 % 2 else -1, 1.2 * m.atr15, 2, 180, "no reason: this one shows what luck alone does")
 
 
+from . import patterns  # noqa: E402,F401  the ideas of the second search, kept in their own file
