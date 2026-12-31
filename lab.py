@@ -9,13 +9,17 @@ from league.accounts import OWN, MODEL, POOL
 from league.clock import IST, ist, is_open
 from league.market import Bar
 from league.options import Contract, Quote, price
-from league.engine import Engine, CANDLES
+from league.engine import Engine, TASTE, Taste
 from league.strategies import RULES
 kind, A, B = sys.argv[1], sys.argv[2], sys.argv[3]
 pool = "crypto" if kind == "crypto" else "commodity"
-VAR = {"long": (2,), "usual+long": (0, 2), "usual": (0,), "all": (0, 1, 2), "short": (1,)}
-OWN.clear(); CANDLES.clear()
-for k, v in VAR.items(): OWN[f"model {k}"] = pool; CANDLES[f"model {k}"] = v
+L = json.load(open("lists.json"))[A]
+if pool == "crypto":
+    VAR = {"list": Taste((0, 2), .10, frozenset(L[:20])), "list 20%": Taste((0, 2), .20, frozenset(L[:20])), "cheap": Taste((0, 2), .10), "list long": Taste((2,), .10, frozenset(L[:20])), "list trend": Taste((0, 2), .10, frozenset(L[:20]), True)}
+else:
+    VAR = {"cheap": Taste((0, 2), .10), "cheap trend": Taste((0, 2), .10, None, True), "cheap trend 3": Taste((0, 2), .10, None, True, 3), "cheap long": Taste((2,), .10), "cheap trend drop": Taste((0, 2), .10, frozenset(L[:-15]), True)}
+OWN.clear(); TASTE.clear()
+for k, v in VAR.items(): OWN[f"model {k}"] = pool; TASTE[f"model {k}"] = v
 engine.MODELS = (MODEL, *OWN)
 import league.engine as E_
 SET = {"BTC": (.52, 200, .001, .016, 85), "ETH": (.55, 10, .01, .018, 85), "GOLDM": (.215, 1000, 10, .005, 1), "SILVERM": (.37, 1000, 5, .005, 1), "CRUDEOIL": (.40, 50, 10, .003, 1), "NATURALGAS": (.76, 5, 250, .0065, 1)}   # volatility, strikes, lot, gap, rupees
@@ -66,7 +70,7 @@ def close(t):
         w = e.ways.get(f.id)
         if not w or RULES[f.rule].control: continue
         c = f.points / f.stop
-        for name in (f"speed {f.speed}", f"cost {'<.1' if c < .1 else '<.2' if c < .2 else '<.4' if c < .4 else '>.4'}", f"side {f.side}", f"mates {min(len(f.mates), 3)}", f"{f.market} speed {f.speed}", f"cheap speed {f.speed}" if c < .2 else "dear", f"hour {ist(f.ts).hour // 3 * 3}", f"trend {int(np.sign(f.x[1]))}", f"IDEA {f.rule} {f.speed} {'cheap' if c < .2 else 'dear'}"):
+        for name in (f"speed {f.speed}", f"cost {'<.1' if c < .1 else '<.2' if c < .2 else '<.4' if c < .4 else '>.4'}", f"side {f.side}", f"mates {min(len(f.mates), 3)}", f"{f.market} speed {f.speed}", f"cheap speed {f.speed}" if c < .2 else "dear", f"hour {ist(f.ts).hour // 3 * 3}", f"trend {int(np.sign(f.x[1]))}", f"IDEA {f.rule} {f.speed} {'cheap' if c < .1 else 'mid' if c < .2 else 'dear'}", f"CELL {'<.1' if c < .1 else '<.2' if c < .2 else '>.2'} trend {int(np.sign(f.x[1]))} mates {min(len(f.mates), 3)}", *([f"LIST {'<.1' if c < .1 else '<.2'} speed {f.speed}"] if c < .2 and f.rule in L[:20] else [])):
             z = S[name]; z[0] += 1; z[1] += w.get("plain", 0); z[2] += w.get("quick", 0); z[3] += w.get("run", 0); z[4] += w.get("plain", 0) > 0; z[5] += w.get("plain", 0) ** 2
     for x in e.trades:
         if x.who in engine.MODELS or x.who == "coin": T[x.who].append((round(x.net), round(x.net / x.risk, 2)))

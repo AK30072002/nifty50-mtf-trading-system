@@ -23,9 +23,21 @@ log = logging.getLogger("league")
 ASK = {g: [(k, r, n, f"{k}@{n}" if n else k) for k, r in RULES.items() if g in r.groups for n in range(r.speeds)] for g in POOL}
 DEAR = 0.20                       # since 31 December 2026: nobody but the first model buys when the costs eat more than this part of the stop
 AGAIN = 7 * 3600.0                # and in markets that are open all day long a strategy may speak again after seven hours, not only the next day
-CANDLES = {"model india": (2,), "model commodity": (2,), "model crypto": (2,)}      # what each of these models follows: 0 usual candles, 1 short, 2 long
 PACE = (1.0, 0.6, 2.0)            # how much longer or shorter a trade may last with short and long candles
 COSTS = {"index": 0.0003, "stock": 0.0014, "mcx": 0.0010, "crypto": 0.0008}
+
+
+@dataclass(frozen=True, slots=True)
+class Taste:
+    """What the model of one kind of market looks at. Everything else it leaves alone."""
+    candles: tuple[int, ...] = (2,)      # 0 usual, 1 short, 2 long
+    dear: float = DEAR                   # costs at most this part of the stop
+    ideas: frozenset[str] | None = None  # only these, or all
+    trend: bool = False                  # only with the trend of the last hours
+    mates: int = 1                       # so many other ideas must agree while the model is still learning
+
+
+TASTE = {"model india": Taste(), "model commodity": Taste(), "model crypto": Taste()}
 
 
 @dataclass(slots=True)
@@ -342,8 +354,8 @@ class Engine:
                 continue
             brain = self.brains.get(a.who, self.model)
             got = pick(f, a.cash, a.room() if guess is None or brain.ready else a.room() / 2)
-            if not isinstance(got, str) and a.who != MODEL and got.points > DEAR * f.stop:
-                got = "the costs would eat more than a fifth of the stop"
+            if not isinstance(got, str) and a.who != MODEL and got.points > (most := TASTE[a.who].dear if a.who in TASTE else DEAR) * f.stop:
+                got = f"the costs would eat more than {most:.0%} of the stop"
             if isinstance(got, str):
                 self.said[got] += 1
             else:
@@ -358,16 +370,16 @@ class Engine:
         """A model's own pick. Until it has learned enough it follows only what several strategies say at the same time, with half the risk.
         The model of one kind of market sees only signals of its own markets, with small costs and the candles that suit them."""
         a, out, pool = self.accounts[who, "all"], [], OWN.get(who)
-        brain, new = self.brains.get(who, self.model), pool is not None
+        brain, new, like = self.brains.get(who, self.model), pool is not None, TASTE.get(who)
         for f, s in signals:
-            if RULES[f.rule].control or a.why_not(f.market) or (new and (POOL[f.group] != pool or f.speed not in CANDLES[who] or f.points > DEAR * f.stop)):
+            if RULES[f.rule].control or a.why_not(f.market) or (new and (POOL[f.group] != pool or f.speed not in like.candles or f.points > like.dear * f.stop or (like.ideas is not None and f.rule not in like.ideas) or (like.trend and f.x[1] <= 0))):
                 continue
             if brain.ready:
                 e = brain.score(f.rule, f.group, f.x, f.mates)
                 if e >= BAR:
                     out.append((f, s, e))
             else:
-                if f.mates and (new or not f.speed) and f.points / f.stop < 0.35:
+                if len(f.mates) >= (like.mates if new else 1) and (new or not f.speed) and f.points / f.stop < 0.35:
                     out.append((f, s, 0.0))
         best: dict[str, tuple[Followed, Signal, float]] = {}
         for x in sorted(out, key=lambda x: (-round(x[2], 6), x[0].id)):
