@@ -69,7 +69,7 @@ for u in GOODS:
 json.dump([dict(name=j[0], lot=next((r.get("lot_size") for r in fo if r["instrument_key"] == j[1]), None)) for j in jobs], open(out / "lots.json", "w"))
 print(len(jobs), "jobs", flush=True)
 with ThreadPoolExecutor(6) as p:
-    for s in p.map(lambda j: write(j[0], candles(*j[1:])), jobs): print(s, flush=True)
+    for s in p.map(lambda j: write(j[0], candles(j[1], j[2], today, j[3])), jobs): print(s, flush=True)
 # crypto: price and buyers in a hurry from Binance, open interest from Delta; and can old options still be read?
 c = Crypto()
 for k in ("BTC", "ETH"):
