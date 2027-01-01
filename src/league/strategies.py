@@ -30,6 +30,7 @@ class Around:
     lead: Market | None = None          # NIFTY for Indian stocks, Bitcoin for Ethereum
     mate: Market | None = None          # the market that usually moves with this one: NIFTY and Bank NIFTY, gold and silver, Bitcoin and Ethereum
     breadth: float = 0.0                # +1 all stocks above their average price of the day, -1 all below
+    leaders: frozenset[str] = frozenset()       # the five stocks that are up most since the open
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +45,7 @@ class Rule:
     a_day: int = 3                       # signals per market and day
     control: bool = False
     speeds: int = 3                      # 1: only with the usual candles, because time or orders decide, not candles
+    lock: bool = False                   # its own way out is the premium lock (accounts.locked), not a fixed target
 
 
 RULES: dict[str, Rule] = {}
