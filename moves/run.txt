@@ -1,7 +1,6 @@
 replay.py index lock
 replay.py index target
-replay.py stock lock
-replay.py stock target
-replay.py mcx lock
+replay.py index lock stale
 replay.py crypto lock
-replay.py crypto target
+final.py
+final.py fresh

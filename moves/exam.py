@@ -40,6 +40,7 @@ def chg(O,t,p,n,ms=(3,5,10,15)):
     if not tot or seen<6: return None
     for m in ms: r[f'c{m}_']=100*c[m]/tot; r[f'p{m}_']=100*q[m]/tot
     return r
+FRESH='fresh' in sys.argv
 POL={k:exits.POL[k] for k in ('wait for 2 stops','stop follows price','lock: from +0.5, give back 1/3','lock: from +0.5, give back 1/2','lock +1 1/3, no target','out after 30 min')}
 exits.SPR.update(mcx=.006,crypto=.008)
 def prem(u,g,X,O,T):
@@ -57,6 +58,7 @@ def prem(u,g,X,O,T):
             q=OO.get((K,'CE' if call else 'PE')); 
             if q is None: continue
             a,b=np.searchsorted(q.index.values,[t[j]-900,t[k-1]+1]); z=q.iloc[a:b]
+            if FRESH and (t[j] not in z.index or t[i] not in z.index or (g!='crypto' and not z.v.get(t[j],0)>0)): continue
             if (z.index.values>=t[j]).sum()<.35*(k-j) or not (z.index.values<=t[j]).any(): continue
             w=z.reindex(t[j:k]); cc=z.c.reindex(np.union1d(z.index.values,t[j:k])).ffill().reindex(t[j:k]).values
             P=tuple(np.where(np.isfinite(w[y].values),w[y].values,np.r_[cc[0],cc[:-1]] if y=='o' else cc) for y in 'ohlc'); Q=(K,P); break

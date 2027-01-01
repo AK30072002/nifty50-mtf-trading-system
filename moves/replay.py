@@ -17,6 +17,7 @@ LOT=dict(NIFTY=65,BANKNIFTY=30,SENSEX=20,MIDCPNIFTY=120,FINNIFTY=60,CRUDEOIL=10,
 for r in json.load(open('hist/lots.json')):
     m=re.match(r'F_(.+)_0$',r['name'])
     if m and kind=='stock': LOT[m[1]]=r['lot']
+STALE='stale' in sys.argv; HALF=dict(SENSEX=.003,MIDCPNIFTY=.005,FINNIFTY=.01)
 SP={'index':.0015,'stock':.009,'mcx':.006,'crypto':.008}[kind]
 A=T('2026-11-09') if kind!='crypto' else T('2026-11-16'); W=A-9*86400
 if kind=='stock': A=T('2026-11-17'); W=T('2026-11-03')
@@ -36,7 +37,7 @@ class Src:
                 end=T({'mcx':'2027-01-15 23:00'}.get(kind,'2027-01-25 15:30'))
                 for (k,y),d in opts2(u).items(): s._add(u,k,y,d,end,'mcx' if kind=='mcx' else 'bse' if u=='SENSEX' else 'nse',LOT[u],0.)
     def _add(s,u,k,y,d,end,v,w,coin):
-        c=Contract(f'{u}|{k:g}|{y}|{end}',f'{u} {k:g} {y}',y=='CE',k,end,v,w,1.,coin); s.c[c.key]=(c,d.index.values.astype('int64'),d[['o','h','l','c','oi']].values if 'oi' in d else None)
+        c=Contract(f'{u}|{k:g}|{y}|{end}',f'{u} {k:g} {y}',y=='CE',k,end,v,w,1.,coin); s.c[c.key]=(c,d.index.values.astype('int64'),d[['o','h','l','c','oi','v']].values if 'oi' in d else None)
         s.a.setdefault((u,y=='CE'),[]).append(c.key)
     def row(s,key,t):
         c,ix,v=s.c[key]; i=np.searchsorted(ix,t,side='right')-1
@@ -54,7 +55,7 @@ class Src:
                 up=s.path.get(u,True); up=up if c.call else not up
                 p=[v[0],v[1] if up else v[2],v[2] if up else v[1],v[3]][s.i]
             else: p=v[3]
-            if p>0: out[c.key]=Quote(s.now,[(p*(1-SP),1e6)],[(p*(1+SP),1e6)],p,v[4] if v[4]==v[4] else 0.)
+            if p>0: sp=HALF.get(u,SP); fresh=at==t and (kind=='crypto' or STALE or v[5]>0); out[c.key]=Quote(s.now if fresh or STALE else s.now-60,[(p*(1-sp),1e6)],[(p*(1+sp),1e6)],p,v[4] if v[4]==v[4] else 0.)
         return out
     def strikes(s,u,t,p):
         r=({},{})
