@@ -78,7 +78,7 @@ def show(X,title):
     for nm in POL: 
         if nm+'|r' in X: a[nm.replace('lock','L').replace('give back','')[:22]]=X.groupby('kind')[nm+'|r'].mean()
     print('\n##',title); print(a.round(2).to_string())
-if __name__=='__main__':
+if __name__=="__main__":
     T0=time.time(); R=[]
     events.chain=lambda *a:None
     S=sorted({re.match(r'O_(.+)_2027',os.path.basename(f))[1] for h in('hist/','more/') for f in glob.glob(h+'O_*_2027-01-25_*')})
