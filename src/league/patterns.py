@@ -7,7 +7,7 @@ from __future__ import annotations
 import numpy as np
 
 from .clock import new_york
-from .strategies import broke, fresh, rule, signal, trend, turned
+from .strategies import Signal, broke, fresh, rule, signal, trend, turned
 
 
 def kept(f, name: str, find):
