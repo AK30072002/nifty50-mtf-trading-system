@@ -1,6 +1,2 @@
-replay.py index lock
-replay.py index target
-replay.py index lock stale
-replay.py crypto lock
-final.py
-final.py fresh
+exam.py fresh
+replay.py crypto target

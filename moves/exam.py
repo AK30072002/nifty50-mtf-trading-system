@@ -66,12 +66,12 @@ def prem(u,g,X,O,T):
         K,P=Q; p0=P[0][0]
         if not p0>0: continue
         sp=exits.SPR[g]; left={'crypto':86400.}.get(g,20*86400.); sd={'index':.13,'stock':.24,'mcx':.35,'crypto':.5}[g]
-        dl=abs(float(exits.bs(e*1.0005,K,left,sd,call)-exits.bs(e*.9995,K,left,sd,call))/(e*.001)); p1=p0*(1+sp); cost=2*sp*p0+.006*p0; risk=dl*1.5*A+cost
+        dl=abs(float(exits.bs(e*1.0005,K,left,sd,call)-exits.bs(e*.9995,K,left,sd,call))/(e*.001)); p1=p0*(1+sp); fee=2*min(.0001*e,.035*p0)*1.18 if g=='crypto' else .006*p0; cost=2*sp*p0+fee; risk=dl*1.5*A+cost
         row=[r.Index]
         for nm,po in POL.items():
             x,why,pk=exits.walk(P,(h[j:k],l[j:k],c[j:k]),s,e,A,p1,risk,cost,po)
             if x is None: n,sx=why; x=exits.x_at(P,(h[j:k],l[j:k],c[j:k]),n,sx,s)
-            x=max(.05,x*(1-sp)); row+=[(x-p1-.006*p0)/risk,pk/risk]
+            x=max(.05,x*(1-sp)); row+=[(x-p1-fee)/risk,pk/risk]
         out.append(row)
     return pd.DataFrame(out,columns=['i']+[f'{a}|{b}' for a in POL for b in('r','pk')]).set_index('i')
 def show(X,title):
