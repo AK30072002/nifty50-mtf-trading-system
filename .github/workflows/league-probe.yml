@@ -1,14 +1,13 @@
 name: Data check for the league
-on: {push: {branches: [league-probe], paths: [look.py]}}
-permissions: {contents: read}
+on: {push: {branches: [league-probe], paths: ["moves/**"]}}
+permissions: {contents: read, actions: read}
 jobs:
   look:
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -m venv .venv && .venv/bin/pip install -q . && .venv/bin/python look.py
-        env: {PYTHONUNBUFFERED: "1"}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: moves, path: hist, retention-days: 7}
+      - uses: actions/download-artifact@v4
+        with: {name: moves, path: moves/hist, run-id: 53162471415, github-token: "${{ github.token }}"}
+      - run: python3 -m venv /tmp/v && /tmp/v/bin/pip install -q numpy pandas scipy . && cd moves && while read -r x; do echo "@@ $x"; PYTHONPATH=../src /tmp/v/bin/python $x & done < run.txt; wait
+        env: {PYTHONUNBUFFERED: "1", OPENBLAS_NUM_THREADS: "1"}
