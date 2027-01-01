@@ -1,1 +1,1 @@
-gaprule.py
+own.py
