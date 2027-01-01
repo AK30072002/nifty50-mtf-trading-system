@@ -17,3 +17,7 @@ print('best ten and worst ten share:',R[fin][L].nlargest(20).sum().round(1),R[fi
 Z=R[(R.u=='NIFTY')&(R.d>='2026-12-29')].sort_values('t'); print('\nNIFTY on the marked days')
 for r in Z.itertuples():
     i=r.Index; print(day([r.t])[0].strftime('%d %b %H:%M'),'up  ' if r.s>0 else 'down',f'{r.p:.0f} start {r.r3:.1f} trend {r.tr} avg {r.vw:+.1f} zone ahead {min(r.near,99):.1f} wall {r.wa:.1f} added {r.fa:.1f} -> after 30 min best {r.f30:+.1f} worst {r.a30:+.1f}','| FINAL' if fin[i] else '|',f'lock {R.at[i,L]:+.2f} wait {R.at[i,B]:+.2f}')
+print('\n\n@F all starts'); 
+for g,x in [('ALL',R)]+list(R.groupby(np.where(R.g=='index',R.u,R.g))): print('@F',g,'| wait',cl(x,B),'| lock',cl(x,L))
+for g,x in [('ALL',R[fin])]+list(R[fin].groupby(np.where(R[fin].g=='index',R[fin].u,R[fin].g))): print('@F final',g,'| wait',cl(x,B),'| lock',cl(x,L))
+for n,q in (('trend, no zone',core),('zone within 1',(~free)),('OI agrees',fin&((R.s*(R.p10_-R.c10_))>0)),('OI does not agree',fin&((R.s*(R.p10_-R.c10_))<=0))): print('@F',n,'| lock',cl(R[q],L))
