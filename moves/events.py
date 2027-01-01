@@ -1,5 +1,6 @@
 """All sudden starts: price runs at least 0.8 usual 5-minute candles in three minutes and leaves the range of the 15 minutes before. What was known then, what came after."""
 from base import *
+import warnings; warnings.filterwarnings("ignore")
 import gzip, base64, io, json
 from numpy.lib.stride_tricks import sliding_window_view as win
 IDX=('NIFTY','BANKNIFTY','SENSEX'); 
@@ -52,7 +53,7 @@ def run(u,g,out):
         CH=chain(u,'2027-01-25',d.index); ch5=chain(u,'2027-01-05',d.index) if u=='NIFTY' else None
     for i in idx:
         s=1 if up[i] else -1
-        if t[i]-last[s]<15*60 or i+2>=n or D[i+1]!=D[i]: continue
+        if i<60 or t[i]-last[s]<15*60 or i+2>=n or D[i+1]!=D[i]: continue
         last[s]=t[i]; A=a5[i]; e=o[i+1]
         if not A>0: continue
         # what came after, in usual 5-minute candles
