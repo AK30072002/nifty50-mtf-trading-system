@@ -12,6 +12,14 @@ def part(A,B):
     from league import engine; from league.engine import Engine; from league.market import Bar; from league.clock import ist; from league.accounts import OWN, EXTRA
     OWN.clear(); EXTRA.clear(); engine.MODELS=('model',); engine.ASK={g:[x for x in v if x[0] in('usual_range','coin')] for g,v in engine.ASK.items()}
     d=events.frame('NIFTY','index'); x=pd.to_datetime(d.index.values.astype('int64')+19800,unit='s'); a=pd.DataFrame(dict(d=x.year*10000+x.month*100+x.day,m=x.hour*60+x.minute,t=d.index.values.astype(float),o=d.o.values,h=d.h.values,l=d.l.values,c=d.c.values,v=np.nan_to_num(d.fv.values))); a=a[(a.d>=A)&(a.d<=B)&(a.m>=555)&(a.m<930)].sort_values('t')
+    from league.options import Quote, price
+    def quotes(self,cs):      # all the time value of a day is lost while the market is open, as real premiums showed
+        out={}; n=self.now; day0=(n+19800)//86400*86400-19800; part=min(1.,max(0.,(day0+55800-n)/22500))
+        for c in cs:
+            k=c.key.split("|")[0]; q=price(self.price[k],c.strike,((c.expiry-day0)//86400+part)/365,S.VOL[self.groups[k]],c.call); h=max(.05,q*self.spread/2)
+            out[c.key]=Quote(n,[(max(.05,q-h),500.)] if q>.1 else [],[(q+h,500.)],q,1000.)
+        return out
+    Sim.quotes=quotes
     V=vix(); do=a.groupby('d').o.first(); q=a[(a.m-555)%15==14].assign(k=lambda x:(x.m-555)//15+1); q['mv']=(q.c/q.d.map(do)-1).abs(); w=q.pivot_table(index='d',columns='k',values='mv').reindex(columns=range(1,26)).rolling(14,min_periods=10).mean().shift(1)
     ways={d:(np.arange(0,376,15.),np.r_[0.,r.values]) for d,r in w.iterrows() if not np.isnan(r.values).any()}
     bars=[Bar(float(t),o,h,l,c,max(vv,1.),.5*max(vv,1.),1e6) for t,o,h,l,c,vv in a[['t','o','h','l','c','v']].values.tolist()]; day=dict(zip(a.t.astype(float),a.d)); ds=sorted(set(a.d)); warm=set(ds[:8]); lot=65
