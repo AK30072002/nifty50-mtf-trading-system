@@ -24,7 +24,7 @@ def index5(u):
 V={int(r[0][:10].replace('-','')):float(r[1])/100 for r in get('https://api.upstox.com/v3/historical-candle/NSE_INDEX%7CIndia%20VIX/days/1/2027-01-01/2022-12-01')}
 def wk(d): t=pd.Timestamp(str(int(d))); return ((3 if d<20250901 else 1)-t.weekday())%7 or 7
 LEAD=None
-for u,f in(('NIFTY',1.),('BANKNIFTY',1.2),('SENSEX',1.)):
+for u,f in(('NIFTY',1.),):
     b,D,T=prep(index5(u),48,12); vv=pd.Series(V).reindex(D.d.values).ffill().bfill(); iv={d:max(.08,x*f) for d,x in zip(D.d.values,vv.values)}
     if u=='NIFTY': LEAD=pd.Series(b.out.values,index=pd.MultiIndex.from_arrays([b.d,b.k]))
     for cl,c in((1/288.,'even'),(1/75.,'session')): X=setups(b,D,T,lead=LEAD,warm=120,iv=iv,dte=wk if u=='NIFTY' else lambda d:max(3,28-int(d)%100),clock=cl,name=u); table(f'RESULT {u} 2023 on {c}',X,C)

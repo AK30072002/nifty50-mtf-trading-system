@@ -67,6 +67,7 @@ def s(x,c):
     v=x[c].clip(-2,10); m=v.mean(); se=(((v-m).groupby(x.d).sum())**2).sum()**.5/max(len(x),1); return f'{m:+.3f}±{2*se:.3f}'
 def good(x,strict=True): return x[(x.out>0)&(x.lead>0)&(x.body>1)&(x.left>1)&(x.room>1.5)] if strict else x[(x.out>0)&(x.lead>0)&(x.room>1.5)]
 def table(t,X,cols):
+    if not len(X): print(t,"nothing",flush=True); return
     for nm,x in(('all breaks',X),('range',good(X,False)),('range, strong candle, time',good(X)),('same from 1 hour on',good(X)[lambda q:q.k>=12])):
         if len(x)<15: print(t,nm,len(x)); continue
         print(f"{t} {nm}: {len(x)} trades {x.d.nunique()} days, won {(x[cols[0]]>0).mean():.0%} | "+' '.join(f"{c} {s(x,c)}" for c in cols),flush=True)
