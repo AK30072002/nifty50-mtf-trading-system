@@ -1,17 +1,22 @@
-import urllib.request as u, json, time
-def g(url,h={},n=300):
+import urllib.request as u, json, time, gzip
+def g(url,h={},n=300,full=False):
     try:
         r=u.Request(url,headers={'User-Agent':'stock-portfolio research (ajaikrishna15718@gmail.com)',**h})
-        with u.urlopen(r,timeout=25) as f: b=f.read(); return f.status,len(b),b[:n].decode('utf8','replace').replace('\n',' | ')
-    except Exception as x: return type(x).__name__,str(x)[:100]
+        with u.urlopen(r,timeout=25) as f:
+            b=f.read(); b=gzip.decompress(b) if b[:2]==b'\x1f\x8b' else b
+            return b if full else (f.status,len(b),b[:n].decode('utf8','replace').replace('\n',' | '))
+    except Exception as x: return b'{}' if full else (type(x).__name__,str(x)[:100])
 print('@@ web',flush=True)
-B={'User-Agent':'Mozilla/5.0'}
-for x in ('https://stooq.com/robots.txt','https://query1.finance.yahoo.com/robots.txt','https://api.nasdaq.com/robots.txt','https://news.google.com/robots.txt','https://data.sec.gov/robots.txt','https://api.gdeltproject.org/robots.txt','https://www.bseindia.com/robots.txt','https://www.screener.in/robots.txt'): print(x,g(x,n=900)); 
-print(g('https://stooq.com/q/d/l/?s=aapl.us&i=d&d1=20261201&d2=20270101',n=500))
-print(g('https://query1.finance.yahoo.com/v8/finance/chart/AAPL?range=5d&interval=1d',B,500))
-print(g('https://api.nasdaq.com/api/quote/AAPL/historical?assetclass=stocks&fromdate=2026-12-20&limit=10&todate=2027-01-02',{**B,'Accept':'application/json'},600))
-print(g('https://data.sec.gov/api/xbrl/companyconcept/CIK0000320193/us-gaap/NetIncomeLoss.json',n=600))
-print(g('https://data.sec.gov/submissions/CIK0000320193.json',n=300))
-print(g('https://api.gdeltproject.org/api/v2/doc/doc?query=%22Reliance%20Industries%22%20sourcelang:english&mode=artlist&format=json&maxrecords=5&timespan=3d',n=700))
-print(g('https://news.google.com/rss/search?q=%22Apple%22+stock+when:2d&hl=en-US&gl=US&ceid=US:en',n=300))
-print(g('https://www.federalreserve.gov/robots.txt'))
+for x in ('https://api.kraken.com/robots.txt','https://www.nasdaq.com/robots.txt','https://seekingalpha.com/robots.txt','https://www.globenewswire.com/robots.txt','https://feeds.finance.yahoo.com/robots.txt','https://www.sec.gov/robots.txt'): print(x,g(x,n=500))
+p=json.loads(g('https://api.kraken.com/0/public/AssetPairs?aclass_base=tokenized_asset',full=True)); r=p.get('result') or {}; print(p.get('error'),len(r),list(r)[:400])
+for k in ('AAPLxUSD','NVDAxUSD','TSLAxUSD'):
+    d=json.loads(g(f'https://api.kraken.com/0/public/OHLC?pair={k}&interval=1440&asset_class=tokenized_asset',full=True)); print(k,d.get('error'),[ (len(v),v[0],v[-8:]) for v in (d.get('result') or {}).values() if isinstance(v,list)])
+print(g('https://www.nasdaq.com/feed/rssoutbound?symbol=AAPL',n=1200))
+print(g('https://seekingalpha.com/api/sa/combined/AAPL.xml',n=800))
+print(g('https://www.globenewswire.com/RssFeed/country/United%20States/feedTitle/x',n=500))
+print(g('https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K&output=atom',n=500))
+x=json.loads(g('https://assets.upstox.com/market-quote/instruments/exchange/US.json.gz',full=True) or b'[]'); print(len(x),x[:1])
+print(g('https://api.upstox.com/v3/historical-candle/US_EQ%7CAAPL/days/1/2026-12-31/2026-12-01',n=400))
+time.sleep(6); print(g('https://api.gdeltproject.org/api/v2/doc/doc?query=%22Apple%20Inc%22%20sourcelang:english&mode=artlist&format=json&maxrecords=5&timespan=3d',n=700))
+print(g('https://huggingface.co/Xenova/finbert/resolve/main/config.json',n=600)); print(g('https://huggingface.co/api/models/Xenova/finbert',n=900)); print(g('https://huggingface.co/api/models/ProsusAI/finbert',n=300))
+print(g('https://fred.stlouisfed.org/graph/fredgraph.csv?id=SP500',n=200))
