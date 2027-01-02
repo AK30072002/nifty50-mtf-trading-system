@@ -20,6 +20,11 @@ def part(A,B):
             out[c.key]=Quote(n,[(max(.05,q-h),500.)] if q>.1 else [],[(q+h,500.)],q,1000.)
         return out
     Sim.quotes=quotes
+    import os; far=int(os.environ.get('FAR','5')); from league.options import Contract
+    def contracts(self,key,side,spot,minutes,now):
+        g=self.gap[key]; end=((now+19800)//86400+far)*86400+36000; mid=round(spot/g)*g
+        return [Contract(f"{key}|{mid+i*g*side:g}|{'C' if side>0 else 'P'}|{end:.0f}",f"{key} {mid+i*g*side:g}",side>0,mid+i*g*side,end,'nse',self.lot[key],1.0,self.lot[key]) for i in range(-1,5)]
+    Sim.contracts=contracts
     V=vix(); do=a.groupby('d').o.first(); q=a[(a.m-555)%15==14].assign(k=lambda x:(x.m-555)//15+1); q['mv']=(q.c/q.d.map(do)-1).abs(); w=q.pivot_table(index='d',columns='k',values='mv').reindex(columns=range(1,26)).rolling(14,min_periods=10).mean().shift(1)
     ways={d:(np.arange(0,376,15.),np.r_[0.,r.values]) for d,r in w.iterrows() if not np.isnan(r.values).any()}
     bars=[Bar(float(t),o,h,l,c,max(vv,1.),.5*max(vv,1.),1e6) for t,o,h,l,c,vv in a[['t','o','h','l','c','v']].values.tolist()]; day=dict(zip(a.t.astype(float),a.d)); ds=sorted(set(a.d)); warm=set(ds[:8]); lot=65
@@ -36,18 +41,19 @@ def part(A,B):
             else: e.day=ist(b.t).date()
             cur=d; m.way=ways.get(d); old=V.get(d,old); S.VOL['index']=old/100
         for now,got in sim.looks({'NIFTY':b},b.t): e.step(now,got)
-    close(); json.dump(R,open(f'uro_{A}.json','w')); print(A,'signals',len(R),'known days',len(ways),dict(e.errors),e.last_error,flush=True)
+    close(); json.dump(R,open(f'uro_{A}_{far}.json','w')); print(A,'signals',len(R),'known days',len(ways),dict(e.errors),e.last_error,flush=True)
 if __name__=='__main__':
     if len(sys.argv)>2: part(int(sys.argv[1]),int(sys.argv[2])); sys.exit()
-    ps=[subprocess.Popen([sys.executable,'uro.py',str(a),str(b)]) for a,b in PARTS]; [p.wait() for p in ps]
-    R=[r for a,_ in PARTS for r in json.load(open(f'uro_{a}.json'))]; D=pd.DataFrame(R,columns=['rule','s','ts','cost','plain','quick','run','lock']).drop_duplicates(['rule','ts']); D['d']=pd.to_datetime(D.ts+19800,unit='s'); D=D[D.d>='2023-01-01']
+    import os
     def say(n,x):
         out=[]
         for k in [k for k in("plain","quick","run","lock") if x[k].notna().sum()>2]:
             v=x[k].clip(-2,8).dropna(); g=x[k].clip(-2,8).groupby(x.d.dt.date).mean().dropna(); out.append(f"{k} {v.mean():+.3f} (±{2*g.std()/len(g)**.5:.3f}) won {(v>0).mean():.0%}")
         print(n,len(x),'cost',round(x.cost.median(),3),' | '.join(out))
-    for r,x in D.groupby('rule'):
-        say(r,x)
-        if r!='coin':
-            for y,z in x.groupby(x.d.dt.year): print('  ',y,len(z),' '.join(f"{k} {z[k].clip(-2,8).mean():+.2f}" for k in('plain','quick','run','lock')))
-            say('calls',x[x.s>0]); say('puts',x[x.s<0]); print('last',[(str(t)[:16],s,p) for t,s,p in x[['d','s','plain']].tail(8).values])
+    for group in ((3,7),(14,28),(45,)):
+        ps=[subprocess.Popen([sys.executable,'uro.py',str(a),str(b)],env={**os.environ,'FAR':str(f)}) for f in group for a,b in PARTS[:2]]; [p.wait() for p in ps]
+        ps=[subprocess.Popen([sys.executable,'uro.py',str(a),str(b)],env={**os.environ,'FAR':str(f)}) for f in group for a,b in PARTS[2:]]; [p.wait() for p in ps]
+        for f in group:
+            R=[r for a,_ in PARTS for r in json.load(open(f'uro_{a}_{f}.json'))]; D=pd.DataFrame(R,columns=['rule','s','ts','cost','plain','quick','run','lock']).drop_duplicates(['rule','ts']); D['d']=pd.to_datetime(D.ts+19800,unit='s'); D=D[D.d>='2023-01-01']
+            for r,x in D.groupby('rule'): say(f'RESULT {f} days left, {r}',x)
+            x=D[D.rule!='coin']; print('   ',' '.join(f"{y}: {z.plain.clip(-2,8).mean():+.2f}" for y,z in x.groupby(x.d.dt.year)),flush=True)
