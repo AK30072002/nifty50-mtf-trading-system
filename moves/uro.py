@@ -35,7 +35,7 @@ if __name__=='__main__':
     R=[r for a,_ in PARTS for r in json.load(open(f'uro_{a}.json'))]; D=pd.DataFrame(R,columns=['rule','s','ts','cost','plain','quick','run','lock']).drop_duplicates(['rule','ts']); D['d']=pd.to_datetime(D.ts+19800,unit='s'); D=D[D.d>='2023-01-01']
     def say(n,x):
         out=[]
-        for k in('plain','quick','run','lock'):
+        for k in [k for k in("plain","quick","run","lock") if x[k].notna().sum()>2]:
             v=x[k].clip(-2,8).dropna(); g=x[k].clip(-2,8).groupby(x.d.dt.date).mean().dropna(); out.append(f"{k} {v.mean():+.3f} (±{2*g.std()/len(g)**.5:.3f}) won {(v>0).mean():.0%}")
         print(n,len(x),'cost',round(x.cost.median(),3),' | '.join(out))
     for r,x in D.groupby('rule'):
