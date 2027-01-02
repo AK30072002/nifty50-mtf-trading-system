@@ -45,7 +45,7 @@ class Taste:
 # NIFTY and stocks: all ideas but the 21 of the second search. On old prices those did not make the model better, so they first have to show something live.
 SECOND = frozenset(k for k, r in RULES.items() if r.look.__module__.endswith(".patterns"))
 # Only watched: these run with their own accounts. No model buys them, learns from them, or counts them as another voice.
-WATCHED = frozenset({"leader_1115", "sudden_move", "box_gap"})
+WATCHED = frozenset({"leader_1115", "sudden_move", "box_gap", "usual_range"})
 FIRST = frozenset(k for k, r in RULES.items() if k not in SECOND and not r.control and {"index", "stock"} & set(r.groups))
 # Commodities: the ideas that spoke often enough from September to December 2026, without the fifteen that did worst.
 METALS_AND_ENERGY = frozenset("""
