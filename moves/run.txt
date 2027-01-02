@@ -1,1 +1,1 @@
-fp.py
+way.py
