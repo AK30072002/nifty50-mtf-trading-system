@@ -1,4 +1,4 @@
-import sys, time, statistics as st; sys.path.insert(0, 'moves/lg')
+import sys, time, statistics as st; sys.path.insert(0, 'lg')
 import numpy as np
 from league.data import India, Crypto
 from league.levels import strong
